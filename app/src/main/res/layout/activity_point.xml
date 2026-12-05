@@ -1,0 +1,179 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="14dp">
+
+        <TextView
+            android:id="@+id/ptBack"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:minHeight="40dp"
+            android:text="@string/pt_back"
+            android:textColor="@color/acc" />
+
+        <TextView
+            android:id="@+id/ptTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/point"
+            android:textColor="@color/ink"
+            android:textSize="22sp"
+            android:textStyle="bold" />
+
+        <TextView android:id="@+id/ptStatus" style="@style/Hint" android:layout_marginTop="2dp" />
+
+        <!-- Vorbereitung -->
+        <LinearLayout android:id="@+id/ptSetup" style="@style/Card">
+            <TextView style="@style/CardTitle" android:text="@string/pt_setup" />
+            <TextView style="@style/Body" android:text="@string/pt_intro" />
+            <TextView style="@style/Hint" android:text="@string/pt_duration" />
+            <com.google.android.material.button.MaterialButtonToggleGroup
+                android:id="@+id/ptDur"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                app:selectionRequired="true"
+                app:singleSelection="true">
+                <Button android:id="@+id/ptD1" style="@style/OutlinedBtn" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/pt_1min" />
+                <Button android:id="@+id/ptD2" style="@style/OutlinedBtn" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/pt_2min" />
+                <Button android:id="@+id/ptD5" style="@style/OutlinedBtn" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/pt_5min" />
+            </com.google.android.material.button.MaterialButtonToggleGroup>
+            <LinearLayout android:id="@+id/ptPrefs" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:orientation="vertical" />
+            <TextView android:id="@+id/ptShieldNote" style="@style/Hint" />
+            <Button
+                android:id="@+id/ptStart"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:text="@string/pt_begin" />
+        </LinearLayout>
+
+        <!-- Messstufe -->
+        <LinearLayout android:id="@+id/ptStep" style="@style/Card" android:visibility="gone">
+            <TextView android:id="@+id/ptStepTitle" style="@style/CardTitle" />
+            <TextView android:id="@+id/ptStepText" style="@style/Body" />
+            <TextView
+                android:id="@+id/ptLive"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="–"
+                android:textColor="@color/ink"
+                android:textSize="36sp"
+                android:textStyle="bold" />
+            <TextView android:id="@+id/ptLiveSub" style="@style/Hint" android:layout_marginTop="0dp" />
+            <com.google.android.material.progressindicator.LinearProgressIndicator
+                android:id="@+id/ptProgress"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:max="1000" />
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:orientation="horizontal">
+                <Button
+                    android:id="@+id/ptSkip"
+                    style="@style/OutlinedBtn"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/pt_skip" />
+                <Button
+                    android:id="@+id/ptGo"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:layout_weight="1"
+                    android:text="@string/pt_measure" />
+            </LinearLayout>
+            <TextView android:id="@+id/ptDone" style="@style/Body" />
+        </LinearLayout>
+
+        <!-- Ergebnis -->
+        <LinearLayout android:id="@+id/ptResult" style="@style/Card" android:visibility="gone">
+            <TextView style="@style/CardTitle" android:text="@string/pt_result" />
+            <TextView android:id="@+id/ptResultText" style="@style/Body" android:textIsSelectable="true" />
+            <TextView android:id="@+id/ptResultNotes" style="@style/Hint" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/ptMeta" style="@style/Card" android:visibility="gone">
+            <TextView style="@style/CardTitle" android:text="@string/pt_details" />
+            <ImageView
+                android:id="@+id/ptPhoto"
+                android:layout_width="match_parent"
+                android:layout_height="220dp"
+                android:layout_marginTop="8dp"
+                android:adjustViewBounds="true"
+                android:background="@color/line"
+                android:contentDescription="@string/pt_photo"
+                android:scaleType="centerCrop"
+                android:visibility="gone" />
+            <Button
+                android:id="@+id/ptPhotoBtn"
+                style="@style/OutlinedBtn"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="@string/pt_take_photo" />
+            <TextView style="@style/Hint" android:text="@string/sc_name" />
+            <EditText
+                android:id="@+id/ptName"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:hint="@string/pt_name_hint"
+                android:inputType="textCapSentences" />
+            <TextView style="@style/Hint" android:text="@string/m_notes" />
+            <EditText
+                android:id="@+id/ptNotes"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:hint="@string/pt_notes_hint"
+                android:inputType="textMultiLine|textCapSentences" />
+            <TextView android:id="@+id/ptLoc" style="@style/Body" />
+            <TextView
+                android:id="@+id/ptLocLink"
+                style="@style/Body"
+                android:gravity="center_vertical"
+                android:minHeight="40dp"
+                android:text="@string/pt_open_map"
+                android:textColor="@color/acc"
+                android:visibility="gone" />
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:orientation="horizontal">
+                <Button
+                    android:id="@+id/ptSecondary"
+                    style="@style/OutlinedBtn"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1" />
+                <Button
+                    android:id="@+id/ptPrimary"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:layout_weight="1" />
+            </LinearLayout>
+            <Button
+                android:id="@+id/ptShare"
+                style="@style/OutlinedBtn"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="@string/pt_share"
+                android:visibility="gone" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

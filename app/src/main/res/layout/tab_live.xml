@@ -58,6 +58,13 @@
                 android:text="@string/record" />
         </LinearLayout>
 
+        <Button
+            android:id="@+id/btnPoint"
+            style="@style/OutlinedBtn"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/point_btn" />
+
         <!-- Messwerte -->
         <LinearLayout style="@style/Card">
             <LinearLayout

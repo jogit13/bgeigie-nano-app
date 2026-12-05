@@ -20,6 +20,8 @@ Neue Versionen lassen sich direkt über die alte installieren, die Aufzeichnunge
 - Aufzeichnungen mit Statistik, Diagramm und Karte; Export als LOG, GPX, KML
 - Direkter Upload zu Safecast mit eigenem API-Key
 - Design hell/dunkel/System, Sprache Deutsch/Englisch, Umrechnungsfaktor einstellbar
+- Punktmessung von Objekten: geführte Stufen (Hintergrund, offen, Papier, Abschirmung), Alpha/Beta/Gamma in Netto-CPM mit Unsicherheit, Foto, Position, CSV-Export (kein Safecast-Upload)
+- Handy-Position als Ersatz, wenn der Nano keinen GPS-Fix hat (nur App-intern, LOG-Dateien bleiben unverändert)
 - Demo-Modus ohne Gerät
 
 ## Bluetooth

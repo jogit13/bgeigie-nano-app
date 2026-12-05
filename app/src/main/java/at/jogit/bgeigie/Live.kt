@@ -95,6 +95,10 @@ data class Sample(
     val lon: Double?,
     val alt: Double,
     val gps: Boolean,
+    /** true = Position stammt vom Handy, weil der Nano keinen Fix hatte */
+    val phone: Boolean = false,
+    /** Impulse in diesen 5 s (für Punktmessungen) */
+    val cp5: Int = 0,
 ) {
     val usvh: Double get() = cpm / Reading.factor
 }
@@ -134,14 +138,21 @@ object Live {
     fun removeListener(l: () -> Unit) { listeners.remove(l) }
     fun changed() { main.post { listeners.toList().forEach { it() } } }
 
-    fun push(r: Reading, now: Long) {
+    /** Wird bei jeder neuen Messzeile aufgerufen (UI-Thread), z. B. von der Punktmessung. */
+    val readingListeners = LinkedHashSet<(Reading) -> Unit>()
+
+    fun push(r: Reading, now: Long, phoneLat: Double? = null, phoneLon: Double? = null) {
         last = r
         lastAt = now
-        val s = Sample(now, r.cpm, r.lat, r.lon, r.alt, r.gpsValid && r.lat != null && r.lon != null)
+        val nanoFix = r.gpsValid && r.lat != null && r.lon != null
+        val s = if (nanoFix || phoneLat == null || phoneLon == null)
+            Sample(now, r.cpm, r.lat, r.lon, r.alt, nanoFix, cp5 = r.cp5)
+        else Sample(now, r.cpm, phoneLat, phoneLon, 0.0, true, phone = true, cp5 = r.cp5)
         history.add(s)
         if (history.size > 8640) history.subList(0, history.size - 8640).clear()
         rawLines.addFirst(r.raw)
         while (rawLines.size > 30) rawLines.removeLast()
         if (recording) recSamples.add(s)
+        readingListeners.toList().forEach { it(r) }
     }
 }

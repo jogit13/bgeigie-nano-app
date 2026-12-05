@@ -19,6 +19,25 @@
             android:textColor="@color/ink"
             android:textSize="22sp"
             android:textStyle="bold" />
+        <com.google.android.material.button.MaterialButtonToggleGroup
+            xmlns:app="http://schemas.android.com/apk/res-auto"
+            android:id="@+id/recKind"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            app:checkedButton="@+id/kindRoutes"
+            app:selectionRequired="true"
+            app:singleSelection="true">
+            <Button android:id="@+id/kindRoutes" style="@style/OutlinedBtn" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/kind_routes" />
+            <Button android:id="@+id/kindPoints" style="@style/OutlinedBtn" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/kind_points" />
+        </com.google.android.material.button.MaterialButtonToggleGroup>
+        <Button
+            android:id="@+id/pointsCsv"
+            style="@style/OutlinedBtn"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/points_csv"
+            android:visibility="gone" />
         <TextView
             android:id="@+id/recEmpty"
             style="@style/Hint"

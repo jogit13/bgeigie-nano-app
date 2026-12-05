@@ -93,6 +93,8 @@ class BgeigieService : Service() {
     private val buf = StringBuilder()
     private var writer: BufferedWriter? = null
     private var timesWriter: BufferedWriter? = null
+    private var phoneWriter: BufferedWriter? = null
+    private var noFixSince = 0L
     private val readQueue = ArrayDeque<BluetoothGattCharacteristic>()
     private var demoTotal = 0L
     private var demoLat = 48.2082
@@ -149,12 +151,21 @@ class BgeigieService : Service() {
 
     private fun startInForeground() {
         createChannels()
-        val type = if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE else 0
+        var type = if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE else 0
+        // Standort-Typ nur, wenn die Berechtigung da ist (sonst lehnt Android 14 den Start ab)
+        if (Build.VERSION.SDK_INT >= 29 && Prefs.phoneLocation == "fallback" && PhoneLocation.hasPermission(this))
+            type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
         try {
             ServiceCompat.startForeground(this, NOTIF_ID, buildNotification(), type)
         } catch (e: Exception) {
-            setStatus(t(R.string.st_no_permission), false)
-            stopSelf()
+            // Standort-Typ darf aus dem Hintergrund nicht immer gestartet werden: ohne ihn erneut versuchen
+            try {
+                val base = if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE else 0
+                ServiceCompat.startForeground(this, NOTIF_ID, buildNotification(), base)
+            } catch (e2: Exception) {
+                setStatus(t(R.string.st_no_permission), false)
+                stopSelf()
+            }
         }
     }
 
@@ -475,12 +486,23 @@ class BgeigieService : Service() {
         val now = System.currentTimeMillis()
         if (Live.deviceInfo["nano_id"] != r.deviceId) putInfo("nano_id", r.deviceId)
         if (r.gpsValid) lastFixAt = now
-        Live.push(r, now)
+        // Handy-Position als Ersatz, wenn der Nano länger als 15 s keinen Fix hat
+        val phone: android.location.Location? = if (r.gpsValid || Prefs.phoneLocation != "fallback") {
+            noFixSince = 0; PhoneLocation.stop(); null
+        } else {
+            if (noFixSince == 0L) noFixSince = now
+            if (now - noFixSince > 15_000) { PhoneLocation.start(this); PhoneLocation.fresh() } else null
+        }
+        Live.push(r, now, phone?.latitude, phone?.longitude)
         if (!Live.recording && Prefs.autoRecord && !autoRecordDone) { autoRecordDone = true; startRecording() }
         if (Live.recording) {
             try {
                 writer?.apply { write(line); write("\r\n"); flush() }
                 timesWriter?.apply { write(now.toString()); write("\n"); flush() }
+                if (phone != null) phoneWriter?.apply {
+                    write(String.format(Locale.ROOT, "%d,%d,%.7f,%.7f,%.0f\n", Live.recCount, now, phone.latitude, phone.longitude, phone.accuracy))
+                    flush()
+                }
                 Live.recCount++
                 if (r.gpsValid) Live.recFix++
             } catch (_: Exception) {}
@@ -501,6 +523,7 @@ class BgeigieService : Service() {
             write("# NEW LOG\r\n# format=1.4.5nano\r\n"); flush()
         }
         timesWriter = BufferedWriter(FileWriter(File(dir, "${f.nameWithoutExtension}.times"), true))
+        phoneWriter = BufferedWriter(FileWriter(File(dir, "${f.nameWithoutExtension}.phone"), true))
         Live.recFile = f
         Live.recCount = 0
         Live.recFix = 0
@@ -515,8 +538,10 @@ class BgeigieService : Service() {
         Live.recording = false
         try { writer?.close() } catch (_: Exception) {}
         try { timesWriter?.close() } catch (_: Exception) {}
+        try { phoneWriter?.close() } catch (_: Exception) {}
         writer = null
         timesWriter = null
+        phoneWriter = null
         setWarning("gps", 0, null)
         Live.changed()
         refreshNotification()
@@ -566,6 +591,7 @@ class BgeigieService : Service() {
         stopRecording()
         disconnect()
         Live.warnings.clear()
+        PhoneLocation.stop()
         nm.cancel(NOTIF_ALARM)
         for (i in 0..2) nm.cancel(NOTIF_WARN_BASE + i)
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
@@ -577,6 +603,8 @@ class BgeigieService : Service() {
         main.removeCallbacksAndMessages(null)
         try { writer?.close() } catch (_: Exception) {}
         try { timesWriter?.close() } catch (_: Exception) {}
+        try { phoneWriter?.close() } catch (_: Exception) {}
+        PhoneLocation.stop()
         gatt?.close()
         super.onDestroy()
     }

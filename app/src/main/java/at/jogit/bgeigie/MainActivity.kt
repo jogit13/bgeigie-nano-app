@@ -70,6 +70,7 @@ class MainActivity : AppCompatActivity() {
     private var currentSamples: List<Sample> = emptyList()
     private var detSelected: Sample? = null
     private var pendingSave: File? = null
+    private var showPoints = false
 
     private val prefs get() = Prefs.raw
 
@@ -79,6 +80,25 @@ class MainActivity : AppCompatActivity() {
         if (granted.filterKeys { it != Manifest.permission.POST_NOTIFICATIONS }.values.all { it })
             BgeigieService.send(this, BgeigieService.ACTION_CONNECT)
         else toast(getString(R.string.no_bt_permission))
+    }
+
+    private val locPerm = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        // Service neu in den Vordergrund holen, damit er den Standort-Typ bekommt
+        if (PhoneLocation.hasPermission(this) && Live.connected) BgeigieService.send(this, BgeigieService.ACTION_REFRESH)
+    }
+
+    private fun askLocationOnce() {
+        if (Prefs.phoneLocation != "fallback" || PhoneLocation.hasPermission(this)) return
+        if (prefs.getBoolean("loc_asked", false)) return
+        prefs.edit().putBoolean("loc_asked", true).apply()
+        AlertDialog.Builder(this)
+            .setTitle(R.string.loc_title)
+            .setMessage(R.string.loc_msg)
+            .setPositiveButton(R.string.loc_allow) { _, _ ->
+                locPerm.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+            }
+            .setNegativeButton(R.string.loc_later, null)
+            .show()
     }
 
     private val saveDoc = registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
@@ -118,7 +138,7 @@ class MainActivity : AppCompatActivity() {
         // Nach Sprach- oder Designwechsel wird die Activity neu erstellt: gewählten Tab wiederherstellen
         savedInstanceState?.getInt("tab")?.let { findViewById<BottomNavigationView>(R.id.nav).selectedItemId = it }
 
-        if (hasPerms()) BgeigieService.send(this, BgeigieService.ACTION_CONNECT) else ensurePermsAndConnect()
+        if (hasPerms()) { BgeigieService.send(this, BgeigieService.ACTION_CONNECT); askLocationOnce() } else ensurePermsAndConnect()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -129,6 +149,7 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume(); map.onResume(); detMap.onResume()
         Live.addListener(listener); render(); renderSettings()
+        if (findViewById<View>(R.id.tabRecs).visibility == View.VISIBLE && current == null) loadList()
     }
 
     override fun onPause() { Live.removeListener(listener); map.onPause(); detMap.onPause(); super.onPause() }
@@ -206,6 +227,10 @@ class MainActivity : AppCompatActivity() {
             chart.clearSelection(); render()
         }
         findViewById<View>(R.id.rawHeader).setOnClickListener { rawExpanded = !rawExpanded; render() }
+        findViewById<Button>(R.id.btnPoint).setOnClickListener {
+            if (!Live.connected) toast(getString(R.string.pt_not_connected))
+            else startActivity(Intent(this, PointActivity::class.java))
+        }
     }
 
     private fun setupMap(m: MapView) {
@@ -301,8 +326,15 @@ class MainActivity : AppCompatActivity() {
         }
         findViewById<View>(R.id.detBack).setOnClickListener { closeDetail() }
         findViewById<ListView>(R.id.recList).setOnItemClickListener { parent, _, pos, _ ->
-            openDetail(parent.getItemAtPosition(pos) as Recording)
+            when (val item = parent.getItemAtPosition(pos)) {
+                is Recording -> openDetail(item)
+                is PointMeasurement -> startActivity(Intent(this, PointActivity::class.java).putExtra("id", item.id))
+            }
         }
+        findViewById<MaterialButtonToggleGroup>(R.id.recKind).addOnButtonCheckedListener { _, id, checked ->
+            if (checked) { showPoints = id == R.id.kindPoints; loadList() }
+        }
+        findViewById<Button>(R.id.pointsCsv).setOnClickListener { sharePointsCsv() }
         findViewById<Button>(R.id.detExport).setOnClickListener { v -> showExportMenu(v) }
         findViewById<Button>(R.id.detRename).setOnClickListener { renameCurrent() }
         findViewById<Button>(R.id.detDelete).setOnClickListener { deleteCurrent() }
@@ -315,9 +347,18 @@ class MainActivity : AppCompatActivity() {
     private class Row(val rec: Recording, val stats: Stats)
 
     private fun loadList() {
+        findViewById<View>(R.id.pointsCsv).visibility = if (showPoints) View.VISIBLE else View.GONE
+        findViewById<TextView>(R.id.recEmpty).setText(if (showPoints) R.string.points_empty else R.string.recs_empty)
+        if (showPoints) {
+            io.execute {
+                val pts = PointMeasurement.list(this)
+                runOnUiThread { if (showPoints) showPointList(pts) }
+            }
+            return
+        }
         io.execute {
             val rows = Recording.list(this).map { Row(it, it.stats()) }
-            runOnUiThread { showList(rows) }
+            runOnUiThread { if (!showPoints) showList(rows) }
         }
     }
 
@@ -339,6 +380,35 @@ class MainActivity : AppCompatActivity() {
                 v.findViewById<View>(R.id.itDot).setBackgroundColor(Reading.colorFor(s.maxCpm / Reading.factor))
                 return v
             }
+        }
+    }
+
+    private fun showPointList(pts: List<PointMeasurement>) {
+        findViewById<View>(R.id.recEmpty).visibility = if (pts.isEmpty()) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.pointsCsv).isEnabled = pts.isNotEmpty()
+        val df = SimpleDateFormat("dd.MM.yyyy HH:mm", loc)
+        findViewById<ListView>(R.id.recList).adapter = object : ArrayAdapter<PointMeasurement>(this, 0, pts) {
+            override fun getView(pos: Int, convertView: View?, parent: ViewGroup): View {
+                val v = convertView ?: LayoutInflater.from(context).inflate(R.layout.item_rec, parent, false)
+                val p = pts[pos]
+                v.findViewById<TextView>(R.id.itTitle).text = p.name.ifBlank { getString(R.string.point) }
+                val ratio = p.ratio()?.let { getString(R.string.c_ratio, it) } ?: ""
+                v.findViewById<TextView>(R.id.itSub).text = listOf(df.format(Date(p.created)), ratio).filter { it.isNotBlank() }.joinToString(" · ")
+                val r = p.ratio() ?: 1.0
+                v.findViewById<View>(R.id.itDot).setBackgroundColor(
+                    Reading.colorFor(when { r < 1.5 -> 0.1; r < 3 -> 0.3; r < 10 -> 0.7; else -> 2.0 }))
+                return v
+            }
+        }
+    }
+
+    private fun sharePointsCsv() {
+        io.execute {
+            val pts = PointMeasurement.list(this)
+            val dir = File(cacheDir, "exports").apply { mkdirs() }
+            val f = File(dir, "punktmessungen.csv")
+            f.writeText(PointMeasurement.CSV_HEADER + "\n" + pts.joinToString("\n") { it.csvRow() } + "\n")
+            runOnUiThread { share(f, "text/csv") }
         }
     }
 
@@ -689,6 +759,17 @@ class MainActivity : AppCompatActivity() {
         // Aufzeichnung und Benachrichtigung
         val rec = findViewById<LinearLayout>(R.id.prefRec)
         addSwitch(rec, R.string.p_auto_record, { Prefs.autoRecord }, { Prefs.autoRecord = it })
+        val plVals = listOf("fallback", "never")
+        val plLabels = listOf(getString(R.string.o_phone_fallback), getString(R.string.o_phone_never))
+        addValue(rec, R.string.p_phone_loc, { plLabels[plVals.indexOf(Prefs.phoneLocation).coerceAtLeast(0)] }) { refresh ->
+            choiceDialog(R.string.p_phone_loc, plLabels, plVals, Prefs.phoneLocation) { v ->
+                Prefs.phoneLocation = v; refresh()
+                if (v == "fallback" && !PhoneLocation.hasPermission(this))
+                    locPerm.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                if (v == "never") PhoneLocation.stop()
+                afterPrefChange()
+            }
+        }
         addSwitch(rec, R.string.p_notif_values, { Prefs.notifValues }, { Prefs.notifValues = it })
         addSwitch(rec, R.string.p_notif_buttons, { Prefs.notifButtons }, { Prefs.notifButtons = it })
 
@@ -782,6 +863,7 @@ class MainActivity : AppCompatActivity() {
         private val hi = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE; color = 0xFF2E7DFF.toInt(); strokeWidth = 5f
         }
+        private val phoneRing = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 5f }
         private val pt = Point()
 
         override fun draw(c: Canvas, mapView: MapView, shadow: Boolean) {
@@ -791,9 +873,15 @@ class MainActivity : AppCompatActivity() {
             for (p in source()) {
                 if (!p.gps) continue
                 proj.toPixels(GeoPoint(p.lat!!, p.lon!!), pt)
-                paint.color = Reading.colorFor(p.usvh)
-                c.drawCircle(pt.x.toFloat(), pt.y.toFloat(), rad, paint)
-                c.drawCircle(pt.x.toFloat(), pt.y.toFloat(), rad, ring)
+                if (p.phone) {
+                    // Handy-Position: nur Ring in Dosisfarbe
+                    phoneRing.color = Reading.colorFor(p.usvh)
+                    c.drawCircle(pt.x.toFloat(), pt.y.toFloat(), rad, phoneRing)
+                } else {
+                    paint.color = Reading.colorFor(p.usvh)
+                    c.drawCircle(pt.x.toFloat(), pt.y.toFloat(), rad, paint)
+                    c.drawCircle(pt.x.toFloat(), pt.y.toFloat(), rad, ring)
+                }
             }
             highlight()?.takeIf { it.gps }?.let { s ->
                 proj.toPixels(GeoPoint(s.lat!!, s.lon!!), pt)

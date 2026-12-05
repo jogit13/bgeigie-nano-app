@@ -70,6 +70,22 @@ object Prefs {
         get() = sp.getString("main_value", "usv") ?: "usv"
         set(v) = sp.edit().putString("main_value", v).apply()
 
+    // Handy-Position: "never" | "fallback"
+    var phoneLocation: String
+        get() = sp.getString("phone_loc", "fallback") ?: "fallback"
+        set(v) = sp.edit().putString("phone_loc", v).apply()
+
+    // Punktmessung: Abschirmung (Material-Schlüssel und Dicke in mm), Dauer je Stufe in Minuten
+    var shieldMaterial: String
+        get() = sp.getString("shield_mat", "case") ?: "case"
+        set(v) = sp.edit().putString("shield_mat", v).apply()
+    var shieldMm: Double
+        get() = sp.getFloat("shield_mm", 2f).toDouble()
+        set(v) = sp.edit().putFloat("shield_mm", v.toFloat()).apply()
+    var pointMinutes: Int
+        get() = sp.getInt("point_min", 2)
+        set(v) = sp.edit().putInt("point_min", v).apply()
+
     // Safecast
     var apiKey: String
         get() = sp.getString("api_key", "") ?: ""

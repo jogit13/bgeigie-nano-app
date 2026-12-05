@@ -36,6 +36,7 @@ class Recording(val log: File) {
     private val dir: File = log.parentFile!!
     val timesFile = File(dir, "$base.times")
     val metaFile = File(dir, "$base.json")
+    val phoneFile = File(dir, "$base.phone")
 
     private fun meta(): JSONObject =
         try { if (metaFile.exists()) JSONObject(metaFile.readText()) else JSONObject() } catch (_: Exception) { JSONObject() }
@@ -54,10 +55,20 @@ class Recording(val log: File) {
         val lines = log.readLines().filter { it.startsWith("\$BNRDD") && Reading.checksumOk(it) }
         val times = if (timesFile.exists()) timesFile.readLines().mapNotNull { it.trim().toLongOrNull() } else emptyList()
         val fallbackEnd = log.lastModified()
+        // Handy-Positionen: Index der Messzeile -> (lat, lon)
+        val phone = HashMap<Int, Pair<Double, Double>>()
+        if (phoneFile.exists()) phoneFile.readLines().forEach { ln ->
+            val p = ln.split(',')
+            val i = p.getOrNull(0)?.toIntOrNull(); val la = p.getOrNull(2)?.toDoubleOrNull(); val lo = p.getOrNull(3)?.toDoubleOrNull()
+            if (i != null && la != null && lo != null) phone[i] = la to lo
+        }
         return lines.mapIndexedNotNull { i, l ->
             val r = Reading.parse(l) ?: return@mapIndexedNotNull null
             val t = times.getOrNull(i) ?: (fallbackEnd - (lines.size - 1 - i) * 5000L)
-            Sample(t, r.cpm, r.lat, r.lon, r.alt, r.gpsValid && r.lat != null && r.lon != null)
+            val fix = r.gpsValid && r.lat != null && r.lon != null
+            val ph = phone[i]
+            if (!fix && ph != null) Sample(t, r.cpm, ph.first, ph.second, 0.0, true, phone = true, cp5 = r.cp5)
+            else Sample(t, r.cpm, r.lat, r.lon, r.alt, fix, cp5 = r.cp5)
         }
     }
 
@@ -86,7 +97,7 @@ class Recording(val log: File) {
         get() = meta().optLong("safecast_id", 0)
         set(v) { val m = meta(); m.put("safecast_id", v); metaFile.writeText(m.toString()) }
 
-    fun delete() { log.delete(); timesFile.delete(); metaFile.delete() }
+    fun delete() { log.delete(); timesFile.delete(); metaFile.delete(); phoneFile.delete() }
 
     // ---------------- Export ----------------
 
@@ -98,7 +109,7 @@ class Recording(val log: File) {
         sb.append("<trk><name>").append(xml(title)).append("</name><trkseg>\n")
         for (p in samples()) if (p.gps) {
             sb.append(String.format(Locale.ROOT, "<trkpt lat=\"%.7f\" lon=\"%.7f\"><ele>%.1f</ele><time>%s</time>", p.lat, p.lon, p.alt, iso.format(Date(p.t))))
-            sb.append(String.format(Locale.ROOT, "<desc>%d CPM, %.3f µSv/h</desc></trkpt>\n", p.cpm, p.usvh))
+            sb.append(String.format(Locale.ROOT, "<desc>%d CPM, %.3f µSv/h%s</desc></trkpt>\n", p.cpm, p.usvh, if (p.phone) " (phone position)" else ""))
         }
         sb.append("</trkseg></trk>\n</gpx>\n")
         return sb.toString()
@@ -116,8 +127,8 @@ class Recording(val log: File) {
         for (p in samples()) if (p.gps) {
             val st = when { p.usvh < 0.2 -> "g"; p.usvh < 0.5 -> "y"; p.usvh < 1.0 -> "o"; else -> "r" }
             sb.append(String.format(Locale.ROOT,
-                "<Placemark><name>%d CPM</name><description>%.3f µSv/h</description><TimeStamp><when>%s</when></TimeStamp><styleUrl>#%s</styleUrl><Point><coordinates>%.7f,%.7f,%.1f</coordinates></Point></Placemark>\n",
-                p.cpm, p.usvh, iso.format(Date(p.t)), st, p.lon, p.lat, p.alt))
+                "<Placemark><name>%d CPM</name><description>%.3f µSv/h%s</description><TimeStamp><when>%s</when></TimeStamp><styleUrl>#%s</styleUrl><Point><coordinates>%.7f,%.7f,%.1f</coordinates></Point></Placemark>\n",
+                p.cpm, p.usvh, if (p.phone) " (phone position)" else "", iso.format(Date(p.t)), st, p.lon, p.lat, p.alt))
         }
         sb.append("</Document></kml>\n")
         return sb.toString()
