@@ -1,0 +1,111 @@
+package at.jogit.bgeigie
+
+import android.os.Handler
+import android.os.Looper
+import java.io.File
+
+/** Eine Messzeile des bGeigie Nano ($BNRDD). */
+data class Reading(
+    val raw: String,
+    val deviceId: String,
+    val time: String,
+    val cpm: Int,
+    val cp5: Int,
+    val total: Long,
+    val radValid: Boolean,
+    val lat: Double?,
+    val lon: Double?,
+    val alt: Double,
+    val gpsValid: Boolean,
+    val sats: Int?,
+) {
+    val usvh: Double get() = cpm / CPM_PER_USVH
+
+    companion object {
+        /** LND 7317, Safecast-Standard für den bGeigie Nano. */
+        const val CPM_PER_USVH = 334.0
+
+        /** XOR aller Zeichen zwischen '$' und '*'. */
+        fun checksumOk(line: String): Boolean {
+            if (!line.startsWith("$")) return false
+            val star = line.lastIndexOf('*')
+            if (star < 1 || star + 3 > line.length) return false
+            val expected = line.substring(star + 1, star + 3).toIntOrNull(16) ?: return false
+            var x = 0
+            for (i in 1 until star) x = x xor line[i].code
+            return x == expected
+        }
+
+        private fun nmeaToDeg(v: String, hem: String): Double? {
+            val n = v.toDoubleOrNull() ?: return null
+            if (n == 0.0) return null
+            val d = Math.floor(n / 100)
+            val r = d + (n - d * 100) / 60.0
+            return if (hem == "S" || hem == "W") -r else r
+        }
+
+        fun parse(line: String): Reading? {
+            val p = line.substringBefore('*').split(',')
+            if (p.size < 13 || p[0] != "\$BNRDD") return null
+            return Reading(
+                raw = line,
+                deviceId = p[1],
+                time = p[2],
+                cpm = p[3].toIntOrNull() ?: return null,
+                cp5 = p[4].toIntOrNull() ?: 0,
+                total = p[5].toLongOrNull() ?: 0,
+                radValid = p[6] == "A",
+                lat = nmeaToDeg(p[7], p[8]),
+                lon = nmeaToDeg(p[9], p[10]),
+                alt = p[11].toDoubleOrNull() ?: 0.0,
+                gpsValid = p[12] == "A",
+                sats = p.getOrNull(13)?.toIntOrNull(),
+            )
+        }
+
+        fun colorFor(usvh: Double): Int = when {
+            usvh < 0.2 -> 0xFF3ECF8E.toInt()
+            usvh < 0.5 -> 0xFFFFD23F.toInt()
+            usvh < 1.0 -> 0xFFFFA630.toInt()
+            else -> 0xFFFF5A5F.toInt()
+        }
+    }
+}
+
+data class TrackPoint(val lat: Double, val lon: Double, val usvh: Double)
+
+/** Gemeinsamer Zustand zwischen Service und Oberfläche. */
+object Live {
+    var status: String = "Nicht verbunden"
+    var connected = false
+    var last: Reading? = null
+    var lastAt: Long = 0
+    val history = ArrayDeque<Int>()        // CPM-Verlauf, max. 720 Werte (1 h)
+    val track = ArrayList<TrackPoint>()    // Punkte der laufenden Aufzeichnung
+    val rawLines = ArrayDeque<String>()
+    var checksumErrors = 0
+
+    var recording = false
+    var recFile: File? = null
+    var recCount = 0
+    var recFix = 0
+
+    private val main = Handler(Looper.getMainLooper())
+    private val listeners = LinkedHashSet<() -> Unit>()
+
+    fun addListener(l: () -> Unit) { listeners.add(l) }
+    fun removeListener(l: () -> Unit) { listeners.remove(l) }
+    fun changed() { main.post { listeners.toList().forEach { it() } } }
+
+    fun push(r: Reading) {
+        last = r
+        lastAt = System.currentTimeMillis()
+        history.addLast(r.cpm)
+        while (history.size > 720) history.removeFirst()
+        rawLines.addFirst(r.raw)
+        while (rawLines.size > 30) rawLines.removeLast()
+        if (recording && r.gpsValid && r.lat != null && r.lon != null) {
+            track.add(TrackPoint(r.lat, r.lon, r.usvh))
+        }
+    }
+}

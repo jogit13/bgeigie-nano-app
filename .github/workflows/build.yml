@@ -1,0 +1,37 @@
+name: APK bauen
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build
+        run: gradle assembleDebug --no-daemon --stacktrace
+      - name: APK umbenennen
+        run: cp app/build/outputs/apk/debug/app-debug.apk bgeigie-nano-${{ github.run_number }}.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: bgeigie-nano-${{ github.run_number }}.apk
+      - name: Release veröffentlichen
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Build ${{ github.run_number }}
+          body: "Automatisch gebaut aus ${{ github.sha }}. APK am Handy herunterladen und installieren."
+          files: bgeigie-nano-${{ github.run_number }}.apk
