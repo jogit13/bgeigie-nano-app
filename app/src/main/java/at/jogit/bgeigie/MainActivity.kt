@@ -167,7 +167,7 @@ class MainActivity : AppCompatActivity() {
         chart = findViewById(R.id.chart)
         map = findViewById(R.id.map)
         setupMap(map)
-        map.overlays.add(PointsOverlay { Live.history })
+        map.overlays.add(PointsOverlay(source = { Live.history }))
         map.setOnTouchListener { v, e ->
             v.parent.requestDisallowInterceptTouchEvent(true)
             if (e.action == MotionEvent.ACTION_MOVE && follow) {
