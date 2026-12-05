@@ -64,6 +64,12 @@
                 android:text="Bearbeiten" />
         </LinearLayout>
 
+        <!-- Bedienelemente -->
+        <LinearLayout style="@style/Card">
+            <TextView style="@style/CardTitle" android:text="Bedienelemente am Nano" />
+            <TextView style="@style/Body" android:text="@string/info_controls" />
+        </LinearLayout>
+
         <!-- Messwerte verstehen -->
         <LinearLayout style="@style/Card">
             <TextView style="@style/CardTitle" android:text="Messwerte verstehen" />

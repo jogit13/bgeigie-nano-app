@@ -434,7 +434,15 @@ class MainActivity : AppCompatActivity() {
 
     private val manualFields = listOf(
         "manual_fw" to ("Nano-Firmware" to "1.4.5"),
-        "manual_tube" to ("Zählrohr" to "LND 7317"),
+        "manual_pcb" to ("Platine" to "bGeigie Nano Kit v1.1r5a"),
+        "manual_mcu" to ("Mikrocontroller" to "Arduino Fio (ATmega328P, 3,3 V, 8 MHz)"),
+        "manual_tube" to ("Zählrohr" to "LND 7317 (Pancake)"),
+        "manual_gps" to ("GPS" to "Adafruit Ultimate GPS v3, PA6H (MediaTek MT3339)"),
+        "manual_logger" to ("SD-Logger" to "SparkFun OpenLog"),
+        "manual_sd" to ("SD-Karte" to "Kingston microSDHC 8 GB, Class 4"),
+        "manual_display" to ("Display" to "SSD1306 OLED 1,3\u2033, 128×64"),
+        "manual_alarm" to ("Alarm am Nano" to "150 CPM"),
+        "manual_battery" to ("Akku" to "LiPo"),
         "manual_notes" to ("Notizen" to ""),
     )
 
@@ -487,9 +495,10 @@ class MainActivity : AppCompatActivity() {
             box.addView(TextView(this).apply { text = def.first; setPadding(0, 16, 0, 0) })
             EditText(this).apply { setText(prefs.getString(key, def.second)); box.addView(this) }
         }
+        val scroll = android.widget.ScrollView(this).apply { addView(box) }
         AlertDialog.Builder(this)
             .setTitle("Mein Gerät")
-            .setView(box)
+            .setView(scroll)
             .setPositiveButton("Speichern") { _, _ ->
                 val e = prefs.edit()
                 manualFields.forEachIndexed { i, (key, _) -> e.putString(key, inputs[i].text.toString().trim()) }
