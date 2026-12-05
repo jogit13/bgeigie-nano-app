@@ -14,18 +14,38 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Einstellungen"
+            android:text="@string/tab_settings"
             android:textColor="@color/ink"
             android:textSize="22sp"
             android:textStyle="bold" />
-        <TextView
-            style="@style/Hint"
-            android:text="Alarm, Warnungen, Benachrichtigung, Sprache und Design folgen im nächsten Update." />
+
+        <!-- Einstellungen, Zeilen werden im Code erzeugt -->
+        <LinearLayout style="@style/Card">
+            <TextView style="@style/CardTitle" android:text="@string/sec_alarm" />
+            <LinearLayout android:id="@+id/prefAlarm" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" />
+        </LinearLayout>
+        <LinearLayout style="@style/Card">
+            <TextView style="@style/CardTitle" android:text="@string/sec_warn" />
+            <LinearLayout android:id="@+id/prefWarn" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" />
+        </LinearLayout>
+        <LinearLayout style="@style/Card">
+            <TextView style="@style/CardTitle" android:text="@string/sec_rec" />
+            <LinearLayout android:id="@+id/prefRec" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" />
+        </LinearLayout>
+        <LinearLayout style="@style/Card">
+            <TextView style="@style/CardTitle" android:text="@string/sec_display" />
+            <LinearLayout android:id="@+id/prefDisplay" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" />
+        </LinearLayout>
+        <LinearLayout style="@style/Card">
+            <TextView style="@style/CardTitle" android:text="@string/sec_safecast" />
+            <TextView style="@style/Hint" android:text="@string/safecast_hint" />
+            <LinearLayout android:id="@+id/prefSafecast" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" />
+        </LinearLayout>
 
         <!-- Gerät, automatisch ausgelesen -->
         <LinearLayout style="@style/Card">
-            <TextView style="@style/CardTitle" android:text="Gerät" />
-            <TextView style="@style/Hint" android:text="Automatisch vom Nano und vom BLEBee ausgelesen." />
+            <TextView style="@style/CardTitle" android:text="@string/sec_device" />
+            <TextView style="@style/Hint" android:text="@string/device_auto_hint" />
             <TextView android:id="@+id/setAuto" style="@style/Body" android:textIsSelectable="true" />
             <LinearLayout
                 android:layout_width="match_parent"
@@ -34,70 +54,65 @@
                 android:orientation="horizontal">
                 <Button
                     android:id="@+id/btnForget"
-                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    style="@style/OutlinedBtn"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="Neu suchen" />
+                    android:text="@string/rescan" />
                 <Button
                     android:id="@+id/btnDemo"
-                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    style="@style/OutlinedBtn"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="8dp"
                     android:layout_weight="1"
-                    android:text="Demo-Modus" />
+                    android:text="@string/demo" />
             </LinearLayout>
         </LinearLayout>
 
         <!-- Gerät, von Hand -->
         <LinearLayout style="@style/Card">
-            <TextView style="@style/CardTitle" android:text="Mein Gerät" />
-            <TextView style="@style/Hint" android:text="Wird nicht über Bluetooth gesendet, darum hier von Hand gepflegt." />
+            <TextView style="@style/CardTitle" android:text="@string/sec_my_device" />
+            <TextView style="@style/Hint" android:text="@string/my_device_hint" />
             <TextView android:id="@+id/setManual" style="@style/Body" android:textIsSelectable="true" />
             <Button
                 android:id="@+id/btnEditManual"
-                style="@style/Widget.Material3.Button.OutlinedButton"
+                style="@style/OutlinedBtn"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:text="Bearbeiten" />
+                android:text="@string/edit" />
         </LinearLayout>
 
-        <!-- Bedienelemente -->
         <LinearLayout style="@style/Card">
-            <TextView style="@style/CardTitle" android:text="Bedienelemente am Nano" />
+            <TextView style="@style/CardTitle" android:text="@string/sec_controls" />
             <TextView style="@style/Body" android:text="@string/info_controls" />
         </LinearLayout>
 
-        <!-- Messwerte verstehen -->
         <LinearLayout style="@style/Card">
-            <TextView style="@style/CardTitle" android:text="Messwerte verstehen" />
+            <TextView style="@style/CardTitle" android:text="@string/sec_measure" />
             <TextView style="@style/Body" android:text="@string/info_measure" />
         </LinearLayout>
 
         <!-- App -->
         <LinearLayout style="@style/Card">
-            <TextView style="@style/CardTitle" android:text="Über die App" />
+            <TextView style="@style/CardTitle" android:text="@string/sec_about" />
             <TextView android:id="@+id/setVersion" style="@style/Body" />
             <TextView
                 android:id="@+id/setRepo"
                 style="@style/Body"
-                android:minHeight="40dp"
                 android:gravity="center_vertical"
-                android:text="Quellcode auf GitHub: jogit13/bgeigie-nano-app"
+                android:minHeight="40dp"
+                android:text="@string/repo_link"
                 android:textColor="@color/acc" />
             <Button
                 android:id="@+id/btnBattery"
-                style="@style/Widget.Material3.Button.OutlinedButton"
+                style="@style/OutlinedBtn"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
-                android:text="Akku-Optimierung ausschalten" />
-            <TextView
-                android:id="@+id/setBatteryHint"
-                style="@style/Hint"
-                android:text="Damit Android die App bei langen Aufzeichnungen nicht beendet." />
+                android:text="@string/battery_opt_btn" />
+            <TextView android:id="@+id/setBatteryHint" style="@style/Hint" />
         </LinearLayout>
     </LinearLayout>
 </ScrollView>

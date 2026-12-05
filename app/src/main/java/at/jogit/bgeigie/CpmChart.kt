@@ -28,18 +28,19 @@ class CpmChart @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = nu
     var onSelect: ((Sample?) -> Unit)? = null
 
     private val d = resources.displayMetrics.density
+    private fun col(id: Int) = androidx.core.content.ContextCompat.getColor(context, id)
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFFFFD23F.toInt(); style = Paint.Style.STROKE; strokeWidth = 2 * d
+        color = col(R.color.acc); style = Paint.Style.STROKE; strokeWidth = 2 * d
         strokeJoin = Paint.Join.ROUND
     }
-    private val grid = Paint().apply { color = 0xFF2A333D.toInt(); strokeWidth = 1 * d }
-    private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF8D9AA6.toInt(); textSize = 11 * d }
-    private val selLine = Paint().apply { color = 0xFFE9EEF2.toInt(); strokeWidth = 1 * d }
-    private val selDot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFE9EEF2.toInt() }
-    private val selText = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFE9EEF2.toInt(); textSize = 12 * d; isFakeBoldText = true }
+    private val grid = Paint().apply { color = col(R.color.line); strokeWidth = 1 * d }
+    private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = col(R.color.mute); textSize = 11 * d }
+    private val selLine = Paint().apply { color = col(R.color.ink); strokeWidth = 1 * d }
+    private val selDot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = col(R.color.ink) }
+    private val selText = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = col(R.color.ink); textSize = 12 * d; isFakeBoldText = true }
     private val path = Path()
-    private val hhmm = SimpleDateFormat("HH:mm", Locale.GERMAN)
-    private val hhmmss = SimpleDateFormat("HH:mm:ss", Locale.GERMAN)
+    private val hhmm = SimpleDateFormat("HH:mm", Locale.ROOT)
+    private val hhmmss = SimpleDateFormat("HH:mm:ss", Locale.ROOT)
 
     /** Daten im Zeitfenster [fromT, toT] anzeigen. */
     fun setData(samples: List<Sample>, fromT: Long, toT: Long, keepSelection: Boolean = false) {
@@ -85,7 +86,7 @@ class CpmChart @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = nu
         }
 
         if (data.isEmpty()) {
-            c.drawText("Keine Daten in diesem Zeitraum", padL + 6 * d, padT + plotH / 2, label); return
+            c.drawText(context.getString(R.string.chart_empty), padL + 6 * d, padT + plotH / 2, label); return
         }
         path.reset()
         var prev: Sample? = null
@@ -102,7 +103,7 @@ class CpmChart @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = nu
             val x = xOf(s.t)
             c.drawLine(x, padT, x, h - padB, selLine)
             c.drawCircle(x, yOf(s.cpm), 4 * d, selDot)
-            val txt = String.format(Locale.GERMAN, "%s · %d CPM · %.3f µSv/h", hhmmss.format(Date(s.t)), s.cpm, s.usvh)
+            val txt = String.format(Locale.ROOT, "%s · %d CPM · %.3f µSv/h", hhmmss.format(Date(s.t)), s.cpm, s.usvh)
             val tw = selText.measureText(txt)
             c.drawText(txt, (x - tw / 2).coerceIn(padL, w - tw), 13 * d, selText)
         }

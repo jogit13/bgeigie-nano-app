@@ -17,13 +17,15 @@ data class Reading(
     val lon: Double?,
     val alt: Double,
     val gpsValid: Boolean,
-    val sats: Int?,
+    val hdop: String?,
+    val fixQuality: String?,
 ) {
-    val usvh: Double get() = cpm / CPM_PER_USVH
+    val usvh: Double get() = cpm / factor
 
     companion object {
-        /** LND 7317, Safecast-Standard für den bGeigie Nano (Cs-137-kalibriert). */
-        const val CPM_PER_USVH = 334.0
+        /** Standard für LND 7317 (Cs-137-kalibriert), änderbar in den Einstellungen. */
+        const val DEFAULT_FACTOR = 334.0
+        @Volatile var factor: Double = DEFAULT_FACTOR
 
         /** XOR aller Zeichen zwischen '$' und '*'. */
         fun checksumOk(line: String): Boolean {
@@ -59,7 +61,8 @@ data class Reading(
                 lon = nmeaToDeg(p[9], p[10]),
                 alt = p[11].toDoubleOrNull() ?: 0.0,
                 gpsValid = p[12] == "A",
-                sats = p.getOrNull(13)?.toIntOrNull(),
+                hdop = p.getOrNull(13),
+                fixQuality = p.getOrNull(14),
             )
         }
 
@@ -93,7 +96,7 @@ data class Sample(
     val alt: Double,
     val gps: Boolean,
 ) {
-    val usvh: Double get() = cpm / Reading.CPM_PER_USVH
+    val usvh: Double get() = cpm / Reading.factor
 }
 
 /** Gemeinsamer Zustand zwischen Service und Oberfläche. */
@@ -118,6 +121,11 @@ object Live {
     var recCount = 0
     var recFix = 0
     val recSamples = ArrayList<Sample>()   // Punkte der laufenden Aufzeichnung
+
+    /** Alarm aktiv (Schwelle überschritten). */
+    var alarm = false
+    /** Aktive Warnungen (Texte), werden auch in der Live-Ansicht gezeigt. */
+    val warnings = LinkedHashMap<String, String>()
 
     private val main = Handler(Looper.getMainLooper())
     private val listeners = LinkedHashSet<() -> Unit>()

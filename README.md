@@ -15,6 +15,11 @@ Neue Versionen lassen sich direkt über die alte installieren, die Aufzeichnunge
 - CPM-Verlauf der letzten Stunde
 - OpenStreetMap-Karte mit farbigen Messpunkten
 - Export der Originalzeilen als `.LOG` (Speichern oder Teilen) für den Upload auf api.safecast.org
+- Alarm (Schwelle in µSv/h, Ton, Vibration) und Warnungen (kein GPS-Fix, Verbindung verloren, Nano-Akku niedrig)
+- Aufzeichnung per Knopf in der Benachrichtigung oder automatisch beim Verbinden
+- Aufzeichnungen mit Statistik, Diagramm und Karte; Export als LOG, GPX, KML
+- Direkter Upload zu Safecast mit eigenem API-Key
+- Design hell/dunkel/System, Sprache Deutsch/Englisch, Umrechnungsfaktor einstellbar
 - Demo-Modus ohne Gerät
 
 ## Bluetooth

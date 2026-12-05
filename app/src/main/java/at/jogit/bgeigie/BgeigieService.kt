@@ -19,11 +19,17 @@ import android.bluetooth.le.ScanSettings
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.media.AudioAttributes
+import android.media.RingtoneManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.ParcelUuid
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import androidx.annotation.StringRes
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import java.io.BufferedWriter
@@ -39,6 +45,7 @@ import kotlin.random.Random
 /**
  * Hält die Bluetooth-Verbindung zum BLEBee als Vordergrund-Service,
  * damit auch bei ausgeschaltetem Bildschirm weiter aufgezeichnet wird.
+ * Prüft außerdem Alarm und Warnungen.
  */
 @SuppressLint("MissingPermission")
 class BgeigieService : Service() {
@@ -48,12 +55,12 @@ class BgeigieService : Service() {
         val RX: UUID = UUID.fromString("a1e8f5b1-696b-4e4c-87c6-69dfe0b0093b")
         val CCCD: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
         private val DIS: UUID = UUID.fromString("0000180a-0000-1000-8000-00805f9b34fb")
-        /** Device Information Service: Kennung -> Anzeigename */
+        /** Device Information Service: Kennung -> Schlüssel der Geräteinfo */
         private val DIS_CHARS = linkedMapOf(
-            "00002a29-0000-1000-8000-00805f9b34fb" to "Hersteller",
-            "00002a24-0000-1000-8000-00805f9b34fb" to "Modell",
-            "00002a27-0000-1000-8000-00805f9b34fb" to "BLEBee Hardware",
-            "00002a26-0000-1000-8000-00805f9b34fb" to "BLEBee Firmware",
+            "00002a29-0000-1000-8000-00805f9b34fb" to "manufacturer",
+            "00002a24-0000-1000-8000-00805f9b34fb" to "model",
+            "00002a27-0000-1000-8000-00805f9b34fb" to "ble_hw",
+            "00002a26-0000-1000-8000-00805f9b34fb" to "ble_fw",
         )
 
         const val ACTION_CONNECT = "connect"
@@ -62,10 +69,14 @@ class BgeigieService : Service() {
         const val ACTION_REC_START = "rec_start"
         const val ACTION_REC_STOP = "rec_stop"
         const val ACTION_DEMO = "demo"
+        const val ACTION_REFRESH = "refresh"
 
         private const val CHANNEL = "bgeigie"
+        private const val CHANNEL_ALARM = "alarm"
+        private const val CHANNEL_WARN = "warn"
         private const val NOTIF_ID = 1
-        private const val PREFS = "bgeigie"
+        private const val NOTIF_ALARM = 2
+        private const val NOTIF_WARN_BASE = 10
         private const val KEY_MAC = "mac"
 
         fun send(ctx: Context, action: String) {
@@ -87,10 +98,26 @@ class BgeigieService : Service() {
     private var demoLat = 48.2082
     private var demoLon = 16.3738
 
+    // Warnungen
+    private var lastFixAt = 0L
+    private var recStartedAt = 0L
+    private var lostAt = 0L
+    private var autoRecordDone = false
+
     private val btManager by lazy { getSystemService(BLUETOOTH_SERVICE) as BluetoothManager }
-    private val prefs by lazy { getSharedPreferences(PREFS, MODE_PRIVATE) }
+    private val prefs get() = Prefs.raw
+    private val nm by lazy { getSystemService(NOTIFICATION_SERVICE) as NotificationManager }
+
+    /** Texte in der gewählten App-Sprache. */
+    private fun t(@StringRes id: Int, vararg args: Any): String = App.localized(this).getString(id, *args)
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        Prefs.init(this)
+        main.postDelayed(watchdog, 10_000)
+    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         startInForeground()
@@ -100,56 +127,71 @@ class BgeigieService : Service() {
             ACTION_REC_STOP -> stopRecording()
             ACTION_FORGET -> { prefs.edit().remove(KEY_MAC).apply(); disconnect(); connect() }
             ACTION_DEMO -> toggleDemo()
+            ACTION_REFRESH -> refreshNotification()
             else -> if (gatt == null && !scanning && !demo) connect()
         }
         return START_STICKY
     }
 
-    // ---------------- Vordergrund-Benachrichtigung ----------------
+    // ---------------- Benachrichtigungen ----------------
+
+    private fun createChannels() {
+        if (Build.VERSION.SDK_INT < 26) return
+        if (nm.getNotificationChannel(CHANNEL) == null)
+            nm.createNotificationChannel(NotificationChannel(CHANNEL, t(R.string.ch_measure), NotificationManager.IMPORTANCE_LOW))
+        if (nm.getNotificationChannel(CHANNEL_ALARM) == null)
+            nm.createNotificationChannel(NotificationChannel(CHANNEL_ALARM, t(R.string.ch_alarm), NotificationManager.IMPORTANCE_HIGH).apply {
+                setSound(null, null); enableVibration(false) // Ton und Vibration spielt die App selbst, je nach Einstellung
+            })
+        if (nm.getNotificationChannel(CHANNEL_WARN) == null)
+            nm.createNotificationChannel(NotificationChannel(CHANNEL_WARN, t(R.string.ch_warn), NotificationManager.IMPORTANCE_DEFAULT))
+    }
 
     private fun startInForeground() {
-        val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-        if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL) == null) {
-            nm.createNotificationChannel(
-                NotificationChannel(CHANNEL, "Messung", NotificationManager.IMPORTANCE_LOW)
-            )
-        }
+        createChannels()
         val type = if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE else 0
         try {
             ServiceCompat.startForeground(this, NOTIF_ID, buildNotification(), type)
         } catch (e: Exception) {
-            // z. B. fehlende Bluetooth-Berechtigung: Service sauber beenden
-            setStatus("Bluetooth-Berechtigung fehlt", false)
+            setStatus(t(R.string.st_no_permission), false)
             stopSelf()
         }
     }
 
+    private fun pending(action: String, code: Int): PendingIntent = PendingIntent.getService(
+        this, code, Intent(this, BgeigieService::class.java).setAction(action),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+    )
+
+    private fun openApp(): PendingIntent = PendingIntent.getActivity(
+        this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+    )
+
+    private fun valueText(r: Reading): String =
+        if (Prefs.mainValue == "cpm") String.format(Locale.ROOT, "%d CPM · %.3f µSv/h", r.cpm, r.usvh)
+        else String.format(Locale.ROOT, "%.3f µSv/h · %d CPM", r.usvh, r.cpm)
+
     private fun buildNotification(): Notification {
-        val open = PendingIntent.getActivity(
-            this, 0, Intent(this, MainActivity::class.java),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
-        val stop = PendingIntent.getService(
-            this, 1, Intent(this, BgeigieService::class.java).setAction(ACTION_STOP),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
         val r = Live.last
-        val text = if (r != null && Live.connected)
-            String.format(Locale.GERMAN, "%d CPM · %.3f µSv/h", r.cpm, r.usvh) else Live.status
-        val title = if (Live.recording) "Aufzeichnung läuft · ${Live.recCount} Messungen" else "bGeigie Live"
-        return NotificationCompat.Builder(this, CHANNEL)
+        val text = if (r != null && Live.connected && Prefs.notifValues) valueText(r) else Live.status
+        val title = if (Live.recording) t(R.string.n_recording, Live.recCount) else t(R.string.app_name)
+        val b = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat)
             .setContentTitle(title)
             .setContentText(text)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .setContentIntent(open)
-            .addAction(0, "Beenden", stop)
-            .build()
+            .setContentIntent(openApp())
+        if (Prefs.notifButtons && Live.connected) {
+            if (Live.recording) b.addAction(0, t(R.string.n_rec_stop), pending(ACTION_REC_STOP, 2))
+            else b.addAction(0, t(R.string.n_rec_start), pending(ACTION_REC_START, 3))
+        }
+        b.addAction(0, t(R.string.n_quit), pending(ACTION_STOP, 1))
+        return b.build()
     }
 
     private fun refreshNotification() {
-        val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         try { nm.notify(NOTIF_ID, buildNotification()) } catch (_: SecurityException) {}
     }
 
@@ -162,17 +204,104 @@ class BgeigieService : Service() {
         }
     }
 
+    // ---------------- Alarm und Warnungen ----------------
+
+    private fun checkAlarm(r: Reading) {
+        if (!Prefs.alarmOn) { if (Live.alarm) { Live.alarm = false; nm.cancel(NOTIF_ALARM) }; return }
+        val limit = Prefs.alarmUsvh
+        if (!Live.alarm && r.usvh >= limit) {
+            Live.alarm = true
+            val text = String.format(Locale.ROOT, "%.3f µSv/h (%d CPM) ≥ %.3f µSv/h", r.usvh, r.cpm, limit)
+            val n = NotificationCompat.Builder(this, CHANNEL_ALARM)
+                .setSmallIcon(R.drawable.ic_stat)
+                .setContentTitle(t(R.string.n_alarm_title))
+                .setContentText(text)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setCategory(NotificationCompat.CATEGORY_ALARM)
+                .setContentIntent(openApp())
+                .setAutoCancel(true)
+                .build()
+            try { nm.notify(NOTIF_ALARM, n) } catch (_: SecurityException) {}
+            if (Prefs.alarmSound) playSound()
+            if (Prefs.alarmVibrate) vibrate(longArrayOf(0, 400, 200, 400, 200, 800))
+        } else if (Live.alarm && r.usvh < limit * 0.9) {
+            // erst unter 90 % der Schwelle wieder scharf, damit es nicht ständig auslöst
+            Live.alarm = false
+        }
+    }
+
+    private fun playSound() {
+        try {
+            val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+            val ring = RingtoneManager.getRingtone(this, uri) ?: return
+            ring.audioAttributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build()
+            ring.play()
+            main.postDelayed({ try { ring.stop() } catch (_: Exception) {} }, 3000)
+        } catch (_: Exception) {}
+    }
+
+    private fun vibrate(pattern: LongArray) {
+        try {
+            val v = if (Build.VERSION.SDK_INT >= 31)
+                (getSystemService(VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
+            else @Suppress("DEPRECATION") (getSystemService(VIBRATOR_SERVICE) as Vibrator)
+            v.vibrate(VibrationEffect.createWaveform(pattern, -1))
+        } catch (_: Exception) {}
+    }
+
+    /** Warnung setzen oder aufheben. Neue Warnungen erzeugen eine Benachrichtigung. */
+    private fun setWarning(key: String, idx: Int, text: String?) {
+        val had = Live.warnings.containsKey(key)
+        if (text == null) {
+            if (had) { Live.warnings.remove(key); nm.cancel(NOTIF_WARN_BASE + idx); Live.changed() }
+            return
+        }
+        Live.warnings[key] = text
+        if (!had) {
+            val n = NotificationCompat.Builder(this, CHANNEL_WARN)
+                .setSmallIcon(R.drawable.ic_stat)
+                .setContentTitle(t(R.string.n_warn_title))
+                .setContentText(text)
+                .setContentIntent(openApp())
+                .setAutoCancel(true)
+                .build()
+            try { nm.notify(NOTIF_WARN_BASE + idx, n) } catch (_: SecurityException) {}
+            vibrate(longArrayOf(0, 200))
+            Live.changed()
+        }
+    }
+
+    /** Prüft alle 10 s die Warnbedingungen. */
+    private val watchdog = object : Runnable {
+        override fun run() {
+            val now = System.currentTimeMillis()
+            // kein GPS-Fix während der Aufzeichnung (nach 60 s Karenz)
+            val gpsBad = Prefs.warnGps && Live.recording && Live.connected &&
+                now - maxOf(lastFixAt, recStartedAt) > 60_000
+            setWarning("gps", 0, if (gpsBad) t(R.string.w_gps) else null)
+            // Verbindung länger als 30 s weg
+            val connBad = Prefs.warnConn && !stopping && lostAt > 0 && now - lostAt > 30_000
+            setWarning("conn", 1, if (connBad) t(R.string.w_conn) else null)
+            // Nano-Akku niedrig (sobald die Firmware den Wert schickt)
+            val pct = Live.batteryPercent
+            val batBad = Prefs.warnBattery && pct != null && pct <= Prefs.batteryLowPercent
+            setWarning("battery", 2, if (batBad) t(R.string.w_battery, pct ?: 0) else null)
+            main.postDelayed(this, 10_000)
+        }
+    }
+
     // ---------------- Verbindung ----------------
 
     private fun connect() {
         stopping = false
         val adapter = btManager.adapter
         if (adapter == null || !adapter.isEnabled) {
-            setStatus("Bluetooth ist ausgeschaltet", false); return
+            setStatus(t(R.string.st_bt_off), false); return
         }
         val mac = prefs.getString(KEY_MAC, null)
         if (mac != null) {
-            setStatus("Verbinde mit gespeichertem Gerät …", false)
+            setStatus(t(R.string.st_connecting_saved), false)
             connectTo(adapter.getRemoteDevice(mac), autoConnect = true)
         } else {
             scan()
@@ -192,18 +321,18 @@ class BgeigieService : Service() {
 
         override fun onScanFailed(errorCode: Int) {
             scanning = false
-            setStatus("Suche fehlgeschlagen (Fehler $errorCode)", false)
+            setStatus(t(R.string.st_scan_failed, errorCode), false)
         }
     }
 
     private fun scan() {
         val scanner = btManager.adapter?.bluetoothLeScanner ?: return
         scanning = true
-        setStatus("Suche bGeigie … (Nano einschalten)", false)
+        setStatus(t(R.string.st_scanning), false)
         val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
         scanner.startScan(null, settings, scanCallback)
         main.postDelayed({
-            if (scanning) { stopScan(); setStatus("Kein bGeigie gefunden. Nochmal „Verbinden“ tippen.", false) }
+            if (scanning) { stopScan(); setStatus(t(R.string.st_not_found), false) }
         }, 20_000)
     }
 
@@ -220,23 +349,25 @@ class BgeigieService : Service() {
 
     private fun disconnect() {
         stopping = true
+        lostAt = 0
         stopScan()
         gatt?.disconnect()
         gatt?.close()
         gatt = null
-        setStatus("Nicht verbunden", false)
+        setStatus(t(R.string.st_disconnected), false)
     }
 
     private val gattCallback = object : BluetoothGattCallback() {
         override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
             if (newState == BluetoothProfile.STATE_CONNECTED) {
-                setStatus("Verbunden, lese Dienste …", true)
+                setStatus(t(R.string.st_reading_services), true)
                 g.discoverServices()
             } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
                 g.close()
                 if (gatt == g) gatt = null
                 if (!stopping) {
-                    setStatus("Verbindung verloren, verbinde neu …", false)
+                    main.post { if (lostAt == 0L) lostAt = System.currentTimeMillis() }
+                    setStatus(t(R.string.st_lost), false)
                     main.postDelayed({ if (!stopping && gatt == null) connect() }, 3000)
                 }
             }
@@ -245,7 +376,7 @@ class BgeigieService : Service() {
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
             val ch = g.getService(SVC)?.getCharacteristic(RX)
             if (ch == null) {
-                setStatus("Gerät hat nicht den erwarteten Dienst", false); return
+                setStatus(t(R.string.st_wrong_service), false); return
             }
             g.setCharacteristicNotification(ch, true)
             val d = ch.getDescriptor(CCCD) ?: return
@@ -260,12 +391,16 @@ class BgeigieService : Service() {
             }
             val btName = g.device.name ?: "–"
             val btAddr = g.device.address
-            main.post { putInfo("Bluetooth-Name", btName); putInfo("Bluetooth-Adresse", btAddr) }
+            main.post {
+                putInfo("bt_name", btName); putInfo("bt_addr", btAddr)
+                lostAt = 0
+                setWarning("conn", 1, null)
+            }
             readQueue.clear()
             g.getService(DIS)?.let { dis ->
                 DIS_CHARS.keys.forEach { k -> dis.getCharacteristic(UUID.fromString(k))?.let { readQueue.add(it) } }
             }
-            setStatus("Verbunden: ${g.device.name ?: g.device.address}", true)
+            setStatus(t(R.string.st_connected, btName), true)
         }
 
         // Nach dem Einschalten der Benachrichtigungen die Geräteinfos nacheinander lesen
@@ -302,9 +437,9 @@ class BgeigieService : Service() {
     }
 
     private fun storeInfo(ch: BluetoothGattCharacteristic, value: ByteArray) {
-        val name = DIS_CHARS[ch.uuid.toString()] ?: return
-        val text = String(value, Charsets.UTF_8).trim { it <= ' ' || it == '\u0000' }
-        main.post { putInfo(name, text); Live.changed() }
+        val key = DIS_CHARS[ch.uuid.toString()] ?: return
+        val text = String(value, Charsets.UTF_8).trim { it <= ' ' }
+        main.post { putInfo(key, text); Live.changed() }
     }
 
     /** Geräteinfo merken, damit sie auch ohne Verbindung unter „Über“ sichtbar ist. */
@@ -338,8 +473,10 @@ class BgeigieService : Service() {
         }
         val r = Reading.parse(line) ?: return
         val now = System.currentTimeMillis()
-        if (Live.deviceInfo["Nano-ID"] != r.deviceId) putInfo("Nano-ID", r.deviceId)
+        if (Live.deviceInfo["nano_id"] != r.deviceId) putInfo("nano_id", r.deviceId)
+        if (r.gpsValid) lastFixAt = now
         Live.push(r, now)
+        if (!Live.recording && Prefs.autoRecord && !autoRecordDone) { autoRecordDone = true; startRecording() }
         if (Live.recording) {
             try {
                 writer?.apply { write(line); write("\r\n"); flush() }
@@ -348,6 +485,7 @@ class BgeigieService : Service() {
                 if (r.gpsValid) Live.recFix++
             } catch (_: Exception) {}
         }
+        checkAlarm(r)
         Live.changed()
         refreshNotification()
     }
@@ -368,6 +506,7 @@ class BgeigieService : Service() {
         Live.recFix = 0
         Live.recSamples.clear()
         Live.recording = true
+        recStartedAt = System.currentTimeMillis()
         Live.changed()
         refreshNotification()
     }
@@ -378,6 +517,7 @@ class BgeigieService : Service() {
         try { timesWriter?.close() } catch (_: Exception) {}
         writer = null
         timesWriter = null
+        setWarning("gps", 0, null)
         Live.changed()
         refreshNotification()
     }
@@ -398,7 +538,7 @@ class BgeigieService : Service() {
             }
             val t = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.ROOT)
                 .apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date())
-            val body = "BNRDD,9999,$t,$cpm,$c5,$demoTotal,A,${dm(demoLat, 2)},N,${dm(demoLon, 3)},E,180.00,A,8,95"
+            val body = "BNRDD,9999,$t,$cpm,$c5,$demoTotal,A,${dm(demoLat, 2)},N,${dm(demoLon, 3)},E,180.00,A,95,1"
             var x = 0
             for (ch in body) x = x xor ch.code
             val line = "$" + body + "*" + String.format(Locale.ROOT, "%02X", x) + "\r\n"
@@ -412,11 +552,11 @@ class BgeigieService : Service() {
         if (demo) {
             disconnect()
             stopping = false
-            setStatus("Demo-Modus (simulierte Daten)", true)
+            setStatus(t(R.string.st_demo), true)
             main.post(demoTick)
         } else {
             main.removeCallbacks(demoTick)
-            setStatus("Nicht verbunden", false)
+            setStatus(t(R.string.st_disconnected), false)
         }
     }
 
@@ -425,6 +565,9 @@ class BgeigieService : Service() {
         main.removeCallbacks(demoTick)
         stopRecording()
         disconnect()
+        Live.warnings.clear()
+        nm.cancel(NOTIF_ALARM)
+        for (i in 0..2) nm.cancel(NOTIF_WARN_BASE + i)
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf()
     }

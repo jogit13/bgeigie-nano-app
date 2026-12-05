@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dunkles Design -->
+    <color name="bg">#101418</color>
+    <color name="panel">#192027</color>
+    <color name="line">#2A333D</color>
+    <color name="ink">#E9EEF2</color>
+    <color name="mute">#8D9AA6</color>
+    <color name="acc">#FFD23F</color>
+    <color name="acc_fill">#FFD23F</color>
+    <color name="on_acc">#101418</color>
+    <color name="rec">#FF5A5F</color>
+    <color name="warn_bg">#3A2E12</color>
+    <color name="warn_ink">#FFD9A0</color>
+    <bool name="light_bars">false</bool>
+</resources>

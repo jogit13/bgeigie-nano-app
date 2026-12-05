@@ -15,7 +15,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Aufzeichnungen"
+            android:text="@string/tab_recs"
             android:textColor="@color/ink"
             android:textSize="22sp"
             android:textStyle="bold" />
@@ -23,7 +23,7 @@
             android:id="@+id/recEmpty"
             style="@style/Hint"
             android:layout_marginTop="12dp"
-            android:text="Noch keine Aufzeichnungen. Starte eine im Tab „Live“ mit „Aufzeichnen“." />
+            android:text="@string/recs_empty" />
         <ListView
             android:id="@+id/recList"
             android:layout_width="match_parent"
@@ -52,7 +52,7 @@
                 android:layout_height="wrap_content"
                 android:minHeight="40dp"
                 android:gravity="center_vertical"
-                android:text="‹ Alle Aufzeichnungen"
+                android:text="@string/recs_back"
                 android:textColor="@color/acc" />
             <TextView
                 android:id="@+id/detTitle"
@@ -62,30 +62,37 @@
                 android:textSize="22sp"
                 android:textStyle="bold" />
             <TextView android:id="@+id/detFile" style="@style/Hint" android:layout_marginTop="2dp" />
+            <TextView
+                android:id="@+id/detSafecast"
+                style="@style/Body"
+                android:minHeight="36dp"
+                android:gravity="center_vertical"
+                android:textColor="@color/acc"
+                android:visibility="gone" />
 
             <LinearLayout style="@style/Card">
-                <TextView style="@style/CardTitle" android:text="Statistik" />
+                <TextView style="@style/CardTitle" android:text="@string/stats" />
                 <TextView android:id="@+id/detStats" style="@style/Body" />
             </LinearLayout>
 
             <LinearLayout style="@style/Card">
-                <TextView style="@style/CardTitle" android:text="Verlauf (CPM)" />
+                <TextView style="@style/CardTitle" android:text="@string/history_cpm" />
                 <at.jogit.bgeigie.CpmChart
                     android:id="@+id/detChart"
                     android:layout_width="match_parent"
                     android:layout_height="190dp"
                     android:layout_marginTop="6dp" />
-                <TextView style="@style/Hint" android:text="Antippen markiert die Stelle auf der Karte." />
+                <TextView style="@style/Hint" android:text="@string/chart_hint_rec" />
             </LinearLayout>
 
             <LinearLayout style="@style/Card">
-                <TextView style="@style/CardTitle" android:text="Karte" />
+                <TextView style="@style/CardTitle" android:text="@string/map" />
                 <org.osmdroid.views.MapView
                     android:id="@+id/detMap"
                     android:layout_width="match_parent"
                     android:layout_height="340dp"
                     android:layout_marginTop="6dp" />
-                <TextView android:id="@+id/detMapHint" style="@style/Hint" android:text="Grün &lt; 0,2 · Gelb &lt; 0,5 · Orange &lt; 1 · Rot ≥ 1 µSv/h" />
+                <TextView android:id="@+id/detMapHint" style="@style/Hint" android:text="@string/legend" />
             </LinearLayout>
 
             <LinearLayout
@@ -98,23 +105,23 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="Exportieren" />
+                    android:text="@string/export" />
                 <Button
                     android:id="@+id/detRename"
-                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    style="@style/OutlinedBtn"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="8dp"
                     android:layout_weight="1"
-                    android:text="Umbenennen" />
+                    android:text="@string/rename" />
                 <Button
                     android:id="@+id/detDelete"
-                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    style="@style/OutlinedBtn"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="8dp"
                     android:layout_weight="1"
-                    android:text="Löschen" />
+                    android:text="@string/delete" />
             </LinearLayout>
         </LinearLayout>
     </ScrollView>

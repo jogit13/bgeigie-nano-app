@@ -13,6 +13,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
+import android.text.InputType
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
@@ -23,16 +24,19 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.PopupMenu
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.google.android.material.button.MaterialButtonToggleGroup
+import com.google.android.material.materialswitch.MaterialSwitch
 import org.osmdroid.config.Configuration
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.BoundingBox
@@ -49,6 +53,7 @@ class MainActivity : AppCompatActivity() {
 
     private val io = Executors.newSingleThreadExecutor()
     private val listener: () -> Unit = { render() }
+    private val loc: Locale get() = resources.configuration.locales[0]
 
     // Live
     private lateinit var map: MapView
@@ -66,32 +71,32 @@ class MainActivity : AppCompatActivity() {
     private var detSelected: Sample? = null
     private var pendingSave: File? = null
 
-    private val prefs by lazy { getSharedPreferences("bgeigie", MODE_PRIVATE) }
+    private val prefs get() = Prefs.raw
 
     private val requestPerms = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { granted ->
         if (granted.filterKeys { it != Manifest.permission.POST_NOTIFICATIONS }.values.all { it })
             BgeigieService.send(this, BgeigieService.ACTION_CONNECT)
-        else toast("Ohne Bluetooth-Berechtigung kann die App den Nano nicht erreichen.")
+        else toast(getString(R.string.no_bt_permission))
     }
 
     private val saveDoc = registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         val src = pendingSave ?: return@registerForActivityResult
         if (uri != null) {
             contentResolver.openOutputStream(uri)?.use { out -> src.inputStream().use { it.copyTo(out) } }
-            toast("Gespeichert")
+            toast(getString(R.string.saved))
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Prefs.init(this)
         Configuration.getInstance().userAgentValue = packageName
         Configuration.getInstance().osmdroidBasePath = File(cacheDir, "osmdroid")
         Configuration.getInstance().osmdroidTileCache = File(cacheDir, "osmdroid/tiles")
         setContentView(R.layout.activity_main)
 
-        // gespeicherte Geräteinfos laden
         for ((k, v) in prefs.all) if (k.startsWith("info_") && v is String) Live.deviceInfo.putIfAbsent(k.removePrefix("info_"), v)
 
         setupNav()
@@ -110,7 +115,15 @@ class MainActivity : AppCompatActivity() {
             }
         })
 
+        // Nach Sprach- oder Designwechsel wird die Activity neu erstellt: gewählten Tab wiederherstellen
+        savedInstanceState?.getInt("tab")?.let { findViewById<BottomNavigationView>(R.id.nav).selectedItemId = it }
+
         if (hasPerms()) BgeigieService.send(this, BgeigieService.ACTION_CONNECT) else ensurePermsAndConnect()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt("tab", findViewById<BottomNavigationView>(R.id.nav).selectedItemId)
     }
 
     override fun onResume() {
@@ -121,6 +134,8 @@ class MainActivity : AppCompatActivity() {
     override fun onPause() { Live.removeListener(listener); map.onPause(); detMap.onPause(); super.onPause() }
 
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
+    private fun col(id: Int) = ContextCompat.getColor(this, id)
+    private fun fmt(pattern: String, vararg a: Any?) = String.format(loc, pattern, *a)
 
     // ======================= Navigation =======================
 
@@ -179,7 +194,6 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnRecenter).setOnClickListener {
             follow = true; it.visibility = View.GONE; render()
         }
-
         findViewById<Button>(R.id.btnConnect).setOnClickListener {
             if (Live.connected) BgeigieService.send(this, BgeigieService.ACTION_STOP) else ensurePermsAndConnect()
         }
@@ -191,8 +205,7 @@ class MainActivity : AppCompatActivity() {
             windowMs = when (id) { R.id.w10 -> 10 * 60_000L; R.id.w60 -> 60 * 60_000L; else -> 0L }
             chart.clearSelection(); render()
         }
-        val toggleRaw = View.OnClickListener { rawExpanded = !rawExpanded; render() }
-        findViewById<View>(R.id.rawHeader).setOnClickListener(toggleRaw)
+        findViewById<View>(R.id.rawHeader).setOnClickListener { rawExpanded = !rawExpanded; render() }
     }
 
     private fun setupMap(m: MapView) {
@@ -204,30 +217,48 @@ class MainActivity : AppCompatActivity() {
 
     private fun render() {
         findViewById<TextView>(R.id.status).text = Live.status
-        findViewById<Button>(R.id.btnConnect).text = if (Live.connected) "Trennen" else "Verbinden"
+        findViewById<Button>(R.id.btnConnect).setText(if (Live.connected) R.string.disconnect else R.string.connect)
         val rec = findViewById<Button>(R.id.btnRec)
-        rec.text = if (Live.recording) "Stopp" else "Aufzeichnen"
-        rec.backgroundTintList = ColorStateList.valueOf(getColor(if (Live.recording) R.color.rec else R.color.acc))
+        rec.setText(if (Live.recording) R.string.stop else R.string.record)
+        rec.backgroundTintList = ColorStateList.valueOf(col(if (Live.recording) R.color.rec else R.color.acc_fill))
+        rec.setTextColor(col(if (Live.recording) android.R.color.white else R.color.on_acc))
+
+        // Alarm und Warnungen
+        val msgs = ArrayList<String>()
+        if (Live.alarm) msgs += getString(R.string.alarm_active, Prefs.alarmUsvh)
+        msgs += Live.warnings.values
+        findViewById<TextView>(R.id.warnBox).apply {
+            visibility = if (msgs.isEmpty()) View.GONE else View.VISIBLE
+            text = msgs.joinToString("\n") { "⚠ $it" }
+        }
+
+        // Hauptwert
+        val cpmMain = Prefs.mainValue == "cpm"
+        findViewById<TextView>(R.id.bigALabel).setText(if (cpmMain) R.string.count_rate else R.string.dose_rate)
+        findViewById<TextView>(R.id.bigAUnit).text = if (cpmMain) "CPM" else "µSv/h"
+        findViewById<TextView>(R.id.bigBLabel).setText(if (cpmMain) R.string.dose_rate else R.string.count_rate)
+        findViewById<TextView>(R.id.bigBUnit).text = if (cpmMain) "µSv/h" else "CPM"
 
         val r = Live.last
         val details = findViewById<TextView>(R.id.details)
         val battery = Live.batteryVolts?.let { v ->
-            String.format(Locale.GERMAN, "%.2f V", v) + (Live.batteryPercent?.let { " ($it %)" } ?: "")
+            fmt("%.2f V", v) + (Live.batteryPercent?.let { " ($it %)" } ?: "")
         } ?: "–"
         if (r != null) {
-            findViewById<TextView>(R.id.usv).text = String.format(Locale.GERMAN, "%.3f", r.usvh)
-            findViewById<TextView>(R.id.cpm).text = r.cpm.toString()
-            val time = SimpleDateFormat("HH:mm:ss", Locale.GERMAN).format(Date(Live.lastAt))
+            val usv = fmt("%.3f", r.usvh)
+            findViewById<TextView>(R.id.bigA).text = if (cpmMain) r.cpm.toString() else usv
+            findViewById<TextView>(R.id.bigB).text = if (cpmMain) usv else r.cpm.toString()
+            val time = SimpleDateFormat("HH:mm:ss", loc).format(Date(Live.lastAt))
             details.text = buildString {
-                append("Impulse / 5 s: ${r.cp5}    gesamt: ${r.total}\n")
-                append("Messung gültig: ${if (r.radValid) "ja" else "nein"}\n")
-                append("GPS: ${if (r.gpsValid) "Fix" else "kein Fix"}")
-                r.sats?.let { append("    Satelliten: $it") }
+                append(getString(R.string.d_counts, r.cp5, r.total)).append('\n')
+                append(getString(R.string.d_valid, getString(if (r.radValid) R.string.yes else R.string.no))).append('\n')
+                append(getString(R.string.d_gps, getString(if (r.gpsValid) R.string.gps_fix else R.string.gps_nofix)))
+                if (!r.hdop.isNullOrBlank() && r.gpsValid) append("    HDOP ").append(r.hdop)
                 if (r.gpsValid && r.lat != null && r.lon != null)
-                    append(String.format(Locale.GERMAN, "\n%.5f, %.5f · %.0f m", r.lat, r.lon, r.alt))
-                append("\nAkku Nano: $battery")
-                append("\nGerät ${r.deviceId} · letzte Messung $time")
-                if (Live.recording) append("\nAufzeichnung: ${Live.recCount} Messungen, ${Live.recFix} mit GPS")
+                    append('\n').append(fmt("%.5f, %.5f · %.0f m", r.lat, r.lon, r.alt))
+                append('\n').append(getString(R.string.d_battery, battery))
+                append('\n').append(getString(R.string.d_device, r.deviceId, time))
+                if (Live.recording) append('\n').append(getString(R.string.d_recording, Live.recCount, Live.recFix))
             }
             val track = findViewById<View>(R.id.levelTrack)
             val level = findViewById<View>(R.id.level)
@@ -241,7 +272,7 @@ class MainActivity : AppCompatActivity() {
                 map.controller.animateTo(GeoPoint(r.lat, r.lon))
             }
         } else {
-            details.text = "Noch keine Daten\nAkku Nano: $battery"
+            details.text = getString(R.string.no_data) + "\n" + getString(R.string.d_battery, battery)
         }
 
         val now = System.currentTimeMillis()
@@ -250,8 +281,8 @@ class MainActivity : AppCompatActivity() {
         chart.setData(hist, from, now, keepSelection = true)
         map.invalidate()
 
-        findViewById<TextView>(R.id.rawTitle).text = "Rohdaten · ${Live.checksumErrors} Prüfsummenfehler"
-        findViewById<TextView>(R.id.rawToggle).text = if (rawExpanded) "Weniger ▴" else "Mehr ▾"
+        findViewById<TextView>(R.id.rawTitle).text = getString(R.string.raw_title, Live.checksumErrors)
+        findViewById<TextView>(R.id.rawToggle).setText(if (rawExpanded) R.string.less else R.string.more)
         findViewById<TextView>(R.id.raw).text = Live.rawLines.take(if (rawExpanded) 30 else 3).joinToString("\n")
     }
 
@@ -275,6 +306,10 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.detExport).setOnClickListener { v -> showExportMenu(v) }
         findViewById<Button>(R.id.detRename).setOnClickListener { renameCurrent() }
         findViewById<Button>(R.id.detDelete).setOnClickListener { deleteCurrent() }
+        findViewById<View>(R.id.detSafecast).setOnClickListener {
+            val id = current?.safecastId ?: 0
+            if (id > 0) startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Safecast.importUrl(id))))
+        }
     }
 
     private class Row(val rec: Recording, val stats: Stats)
@@ -295,11 +330,13 @@ class MainActivity : AppCompatActivity() {
                 val row = rows[pos]
                 val s = row.stats
                 val active = Live.recording && Live.recFile?.name == row.rec.log.name
-                v.findViewById<TextView>(R.id.itTitle).text = row.rec.title + if (active) "  ● läuft" else ""
-                v.findViewById<TextView>(R.id.itSub).text = String.format(Locale.GERMAN,
-                    "%s · %d Messungen · max. %d CPM (%.3f µSv/h)",
-                    duration(s.durationMs), s.count, s.maxCpm, s.maxCpm / Reading.CPM_PER_USVH)
-                v.findViewById<View>(R.id.itDot).setBackgroundColor(Reading.colorFor(s.maxCpm / Reading.CPM_PER_USVH))
+                val sc = if (row.rec.safecastId > 0) "  ✓ Safecast" else ""
+                v.findViewById<TextView>(R.id.itTitle).text =
+                    row.rec.title + (if (active) "  ● " + getString(R.string.running) else "") + sc
+                v.findViewById<TextView>(R.id.itSub).text = getString(
+                    R.string.rec_sub, duration(s.durationMs), s.count, s.maxCpm, s.maxCpm / Reading.factor
+                )
+                v.findViewById<View>(R.id.itDot).setBackgroundColor(Reading.colorFor(s.maxCpm / Reading.factor))
                 return v
             }
         }
@@ -312,7 +349,8 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.recDetail).visibility = View.VISIBLE
         findViewById<TextView>(R.id.detTitle).text = rec.title
         findViewById<TextView>(R.id.detFile).text = rec.log.name
-        findViewById<TextView>(R.id.detStats).text = "Lade …"
+        findViewById<TextView>(R.id.detStats).setText(R.string.loading)
+        renderSafecastLink(rec)
         io.execute {
             val samples = rec.samples()
             val stats = Recording.compute(samples)
@@ -324,24 +362,30 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun renderSafecastLink(rec: Recording) {
+        val tv = findViewById<TextView>(R.id.detSafecast)
+        val id = rec.safecastId
+        tv.visibility = if (id > 0) View.VISIBLE else View.GONE
+        if (id > 0) tv.text = getString(R.string.sc_linked, id)
+    }
+
     private fun showDetail(rec: Recording, s: Stats) {
-        val df = SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.GERMAN)
-        findViewById<TextView>(R.id.detStats).text = if (s.count == 0) "Keine gültigen Messungen" else buildString {
-            append("Beginn: ${df.format(Date(s.start))}\n")
-            append("Dauer: ${duration(s.durationMs)}\n")
-            append("Messungen: ${s.count}, davon ${s.withGps} mit GPS\n")
-            append(String.format(Locale.GERMAN, "Strecke: %.2f km\n", s.distanceKm))
-            append(String.format(Locale.GERMAN, "Mittelwert: %.0f CPM (%.3f µSv/h)\n", s.meanCpm, s.meanCpm / Reading.CPM_PER_USVH))
-            append(String.format(Locale.GERMAN, "Maximum: %d CPM (%.3f µSv/h)\n", s.maxCpm, s.maxCpm / Reading.CPM_PER_USVH))
-            append(String.format(Locale.GERMAN, "Dosis: %.4f µSv", s.doseUsv))
-        }
+        val df = SimpleDateFormat("dd.MM.yyyy HH:mm", loc)
+        findViewById<TextView>(R.id.detStats).text = if (s.count == 0) getString(R.string.no_valid) else listOf(
+            getString(R.string.s_start, df.format(Date(s.start))),
+            getString(R.string.s_duration, duration(s.durationMs)),
+            getString(R.string.s_count, s.count, s.withGps),
+            getString(R.string.s_distance, s.distanceKm),
+            getString(R.string.s_mean, s.meanCpm, s.meanCpm / Reading.factor),
+            getString(R.string.s_max, s.maxCpm, s.maxCpm / Reading.factor),
+            getString(R.string.s_dose, s.doseUsv),
+        ).joinToString("\n")
         val samples = currentSamples
         if (samples.isNotEmpty()) detChart.setData(samples, samples.first().t, samples.last().t)
         else detChart.setData(emptyList(), System.currentTimeMillis() - 60_000, System.currentTimeMillis())
 
         val pts = samples.filter { it.gps }.map { GeoPoint(it.lat!!, it.lon!!) }
-        findViewById<TextView>(R.id.detMapHint).text = if (pts.isEmpty())
-            "Keine Messungen mit GPS-Fix in dieser Aufzeichnung." else "Grün < 0,2 · Gelb < 0,5 · Orange < 1 · Rot ≥ 1 µSv/h"
+        findViewById<TextView>(R.id.detMapHint).setText(if (pts.isEmpty()) R.string.no_gps_in_rec else R.string.legend)
         detMap.post {
             when {
                 pts.size >= 2 -> {
@@ -369,16 +413,18 @@ class MainActivity : AppCompatActivity() {
     private fun showExportMenu(anchor: View) {
         val rec = current ?: return
         val pm = PopupMenu(this, anchor)
-        pm.menu.add(0, 1, 0, "LOG-Datei speichern")
-        pm.menu.add(0, 2, 1, "LOG-Datei teilen")
-        pm.menu.add(0, 3, 2, "GPX teilen (Track)")
-        pm.menu.add(0, 4, 3, "KML teilen (Google Earth)")
+        pm.menu.add(0, 5, 0, R.string.ex_safecast)
+        pm.menu.add(0, 1, 1, R.string.ex_save_log)
+        pm.menu.add(0, 2, 2, R.string.ex_share_log)
+        pm.menu.add(0, 3, 3, R.string.ex_gpx)
+        pm.menu.add(0, 4, 4, R.string.ex_kml)
         pm.setOnMenuItemClickListener { item ->
             when (item.itemId) {
                 1 -> { pendingSave = rec.log; saveDoc.launch(rec.log.name) }
                 2 -> share(rec.log, "text/plain")
                 3 -> io.execute { val f = export(rec, "gpx", rec.toGpx()); runOnUiThread { share(f, "application/gpx+xml") } }
                 4 -> io.execute { val f = export(rec, "kml", rec.toKml()); runOnUiThread { share(f, "application/vnd.google-earth.kml+xml") } }
+                5 -> uploadDialog(rec)
             }
             true
         }
@@ -400,50 +446,117 @@ class MainActivity : AppCompatActivity() {
         startActivity(Intent.createChooser(i, f.name))
     }
 
+    // ---------- Safecast-Upload ----------
+
+    private fun uploadDialog(rec: Recording) {
+        if (Prefs.apiKey.isBlank()) {
+            AlertDialog.Builder(this)
+                .setTitle(R.string.sc_no_key_title)
+                .setMessage(R.string.sc_no_key_msg)
+                .setPositiveButton(R.string.to_settings) { _, _ ->
+                    findViewById<BottomNavigationView>(R.id.nav).selectedItemId = R.id.nav_settings
+                }
+                .setNegativeButton(R.string.cancel, null)
+                .show()
+            return
+        }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(48, 8, 48, 0) }
+        fun field(@StringRes label: Int, value: String, hint: Int? = null): EditText {
+            box.addView(TextView(this).apply { setText(label); setPadding(0, 16, 0, 0) })
+            return EditText(this).apply { setText(value); hint?.let { setHint(it) }; box.addView(this) }
+        }
+        val name = field(R.string.sc_name, rec.title)
+        val desc = field(R.string.sc_desc, "", R.string.sc_desc_hint)
+        val cities = field(R.string.sc_cities, Prefs.cities, R.string.sc_cities_hint)
+        val credits = field(R.string.sc_credits, Prefs.credits, R.string.sc_credits_hint)
+        box.addView(TextView(this).apply { setText(R.string.sc_upload_note); setPadding(0, 16, 0, 0); setTextColor(col(R.color.mute)) })
+        AlertDialog.Builder(this)
+            .setTitle(R.string.ex_safecast)
+            .setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton(R.string.upload) { _, _ ->
+                Prefs.cities = cities.text.toString(); Prefs.credits = credits.text.toString()
+                doUpload(rec, name.text.toString(), desc.text.toString(), cities.text.toString(), credits.text.toString())
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun doUpload(rec: Recording, name: String, desc: String, cities: String, credits: String) {
+        val progress = AlertDialog.Builder(this).setMessage(R.string.uploading).setCancelable(false).show()
+        io.execute {
+            val result = try {
+                Result.success(Safecast.upload(Prefs.apiKey, rec, name, desc, cities, credits))
+            } catch (e: Exception) { Result.failure(e) }
+            runOnUiThread {
+                progress.dismiss()
+                result.onSuccess { id ->
+                    rec.safecastId = id
+                    if (current === rec) renderSafecastLink(rec)
+                    AlertDialog.Builder(this)
+                        .setTitle(R.string.sc_done_title)
+                        .setMessage(getString(R.string.sc_done_msg, id))
+                        .setPositiveButton(R.string.sc_open) { _, _ ->
+                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Safecast.importUrl(id))))
+                        }
+                        .setNegativeButton(R.string.close, null)
+                        .show()
+                }.onFailure { e ->
+                    val msg = when {
+                        e is Safecast.UploadException && (e.code == 401 || e.code == 403) -> getString(R.string.sc_err_key)
+                        e is Safecast.UploadException -> getString(R.string.sc_err_http, e.code, e.message ?: "")
+                        else -> getString(R.string.sc_err_net, e.message ?: e.javaClass.simpleName)
+                    }
+                    AlertDialog.Builder(this).setTitle(R.string.sc_err_title).setMessage(msg)
+                        .setPositiveButton(R.string.close, null).show()
+                }
+            }
+        }
+    }
+
     private fun renameCurrent() {
         val rec = current ?: return
         val input = EditText(this).apply { setText(rec.title); setSelection(text.length) }
         val box = LinearLayout(this).apply { setPadding(48, 16, 48, 0); addView(input) }
         AlertDialog.Builder(this)
-            .setTitle("Aufzeichnung umbenennen")
+            .setTitle(R.string.rename_title)
             .setView(box)
-            .setPositiveButton("Speichern") { _, _ ->
+            .setPositiveButton(R.string.save) { _, _ ->
                 rec.rename(input.text.toString())
                 findViewById<TextView>(R.id.detTitle).text = rec.title
             }
-            .setNegativeButton("Abbrechen", null)
+            .setNegativeButton(R.string.cancel, null)
             .show()
     }
 
     private fun deleteCurrent() {
         val rec = current ?: return
         AlertDialog.Builder(this)
-            .setTitle("Aufzeichnung löschen?")
-            .setMessage("„${rec.title}“ wird endgültig gelöscht.")
-            .setPositiveButton("Löschen") { _, _ -> rec.delete(); closeDetail() }
-            .setNegativeButton("Abbrechen", null)
+            .setTitle(R.string.delete_title)
+            .setMessage(getString(R.string.delete_msg, rec.title))
+            .setPositiveButton(R.string.delete) { _, _ -> rec.delete(); closeDetail() }
+            .setNegativeButton(R.string.cancel, null)
             .show()
     }
 
     private fun duration(ms: Long): String {
         val m = ms / 60_000
-        return if (m < 60) "$m min" else "${m / 60} h ${m % 60} min"
+        return if (m < 60) getString(R.string.dur_min, m) else getString(R.string.dur_h, m / 60, m % 60)
     }
 
     // ======================= Einstellungen =======================
 
     private val manualFields = listOf(
-        "manual_fw" to ("Nano-Firmware" to "1.4.5"),
-        "manual_pcb" to ("Platine" to "bGeigie Nano Kit v1.1r5a"),
-        "manual_mcu" to ("Mikrocontroller" to "Arduino Fio (ATmega328P, 3,3 V, 8 MHz)"),
-        "manual_tube" to ("Zählrohr" to "LND 7317 (Pancake)"),
-        "manual_gps" to ("GPS" to "Adafruit Ultimate GPS v3, PA6H (MediaTek MT3339)"),
-        "manual_logger" to ("SD-Logger" to "SparkFun OpenLog"),
-        "manual_sd" to ("SD-Karte" to "Kingston microSDHC 8 GB, Class 4"),
-        "manual_display" to ("Display" to "SSD1306 OLED 1,3\u2033, 128×64"),
-        "manual_alarm" to ("Alarm am Nano" to "150 CPM"),
-        "manual_battery" to ("Akku" to "LiPo"),
-        "manual_notes" to ("Notizen" to ""),
+        "manual_fw" to (R.string.m_fw to "1.4.5"),
+        "manual_pcb" to (R.string.m_pcb to "bGeigie Nano Kit v1.1r5a"),
+        "manual_mcu" to (R.string.m_mcu to "Arduino Fio (ATmega328P, 3.3 V, 8 MHz)"),
+        "manual_tube" to (R.string.m_tube to "LND 7317 (Pancake)"),
+        "manual_gps" to (R.string.m_gps to "Adafruit Ultimate GPS v3, PA6H (MediaTek MT3339)"),
+        "manual_logger" to (R.string.m_logger to "SparkFun OpenLog"),
+        "manual_sd" to (R.string.m_sd to "Kingston microSDHC 8 GB, Class 4"),
+        "manual_display" to (R.string.m_display to "SSD1306 OLED 1.3″, 128×64"),
+        "manual_alarm" to (R.string.m_alarm to "150 CPM"),
+        "manual_battery" to (R.string.m_battery to "LiPo"),
+        "manual_notes" to (R.string.m_notes to ""),
     )
 
     private fun setupSettings() {
@@ -469,42 +582,189 @@ class MainActivity : AppCompatActivity() {
                 startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
             }
         }
+        buildPrefRows()
+    }
+
+    /** Ein Schalter-Eintrag. */
+    private fun addSwitch(parent: LinearLayout, @StringRes title: Int, get: () -> Boolean, set: (Boolean) -> Unit) {
+        val row = LayoutInflater.from(this).inflate(R.layout.row_pref, parent, false)
+        row.findViewById<TextView>(R.id.prTitle).setText(title)
+        row.findViewById<TextView>(R.id.prValue).visibility = View.GONE
+        val sw = row.findViewById<MaterialSwitch>(R.id.prSwitch)
+        sw.visibility = View.VISIBLE
+        sw.isChecked = get()
+        sw.setOnCheckedChangeListener { _, v -> set(v); afterPrefChange() }
+        row.setOnClickListener { sw.toggle() }
+        parent.addView(row)
+    }
+
+    /** Ein Eintrag mit Wert, Antippen öffnet einen Dialog. */
+    private fun addValue(parent: LinearLayout, @StringRes title: Int, value: () -> String, onClick: (refresh: () -> Unit) -> Unit) {
+        val row = LayoutInflater.from(this).inflate(R.layout.row_pref, parent, false)
+        row.findViewById<TextView>(R.id.prTitle).setText(title)
+        val tv = row.findViewById<TextView>(R.id.prValue)
+        val refresh = { tv.text = value() }
+        refresh()
+        row.setOnClickListener { onClick(refresh) }
+        parent.addView(row)
+    }
+
+    private fun afterPrefChange() {
+        // Benachrichtigung neu aufbauen, falls der Service läuft
+        if (Live.connected) BgeigieService.send(this, BgeigieService.ACTION_REFRESH)
+        render()
+    }
+
+    private fun numberDialog(@StringRes title: Int, current: Double, decimals: Int, @StringRes msg: Int?, default: Double?, onSet: (Double) -> Unit) {
+        val input = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setText(if (decimals == 0) current.toLong().toString() else String.format(Locale.ROOT, "%.${decimals}f", current))
+            setSelection(text.length)
+        }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(48, 16, 48, 0)
+            msg?.let { m -> addView(TextView(this@MainActivity).apply { setText(m); setTextColor(col(R.color.mute)); setPadding(0, 0, 0, 12) }) }
+            addView(input)
+        }
+        val b = AlertDialog.Builder(this).setTitle(title).setView(box)
+            .setPositiveButton(R.string.save) { _, _ ->
+                input.text.toString().replace(',', '.').toDoubleOrNull()?.takeIf { it > 0 }?.let(onSet)
+                    ?: toast(getString(R.string.invalid_number))
+            }
+            .setNegativeButton(R.string.cancel, null)
+        if (default != null) b.setNeutralButton(R.string.reset_default) { _, _ -> onSet(default) }
+        b.show()
+    }
+
+    private fun textDialog(@StringRes title: Int, current: String, @StringRes msg: Int?, onSet: (String) -> Unit) {
+        val input = EditText(this).apply { setText(current); setSelection(text.length) }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(48, 16, 48, 0)
+            msg?.let { m -> addView(TextView(this@MainActivity).apply { setText(m); setTextColor(col(R.color.mute)); setPadding(0, 0, 0, 12) }) }
+            addView(input)
+        }
+        AlertDialog.Builder(this).setTitle(title).setView(box)
+            .setPositiveButton(R.string.save) { _, _ -> onSet(input.text.toString()) }
+            .setNegativeButton(R.string.cancel, null).show()
+    }
+
+    private fun choiceDialog(@StringRes title: Int, labels: List<String>, values: List<String>, current: String, onSet: (String) -> Unit) {
+        AlertDialog.Builder(this).setTitle(title)
+            .setSingleChoiceItems(labels.toTypedArray(), values.indexOf(current).coerceAtLeast(0)) { d, i ->
+                d.dismiss(); onSet(values[i])
+            }
+            .setNegativeButton(R.string.cancel, null).show()
+    }
+
+    private fun buildPrefRows() {
+        // Messung und Alarm
+        val alarm = findViewById<LinearLayout>(R.id.prefAlarm)
+        addSwitch(alarm, R.string.p_alarm, { Prefs.alarmOn }, { Prefs.alarmOn = it })
+        addValue(alarm, R.string.p_alarm_level, {
+            getString(R.string.v_alarm_level, Prefs.alarmUsvh, Math.round(Prefs.alarmUsvh * Reading.factor))
+        }) { refresh ->
+            numberDialog(R.string.p_alarm_level, Prefs.alarmUsvh, 3, R.string.p_alarm_level_msg, 0.45) {
+                Prefs.alarmUsvh = it; refresh()
+            }
+        }
+        addSwitch(alarm, R.string.p_alarm_sound, { Prefs.alarmSound }, { Prefs.alarmSound = it })
+        addSwitch(alarm, R.string.p_alarm_vibrate, { Prefs.alarmVibrate }, { Prefs.alarmVibrate = it })
+        addValue(alarm, R.string.p_factor, { getString(R.string.v_factor, Math.round(Prefs.cpmFactor)) }) { refresh ->
+            numberDialog(R.string.p_factor, Prefs.cpmFactor, 0, R.string.p_factor_msg, Reading.DEFAULT_FACTOR) {
+                Prefs.cpmFactor = it; refresh(); render()
+            }
+        }
+
+        // Warnungen
+        val warn = findViewById<LinearLayout>(R.id.prefWarn)
+        addSwitch(warn, R.string.p_warn_gps, { Prefs.warnGps }, { Prefs.warnGps = it })
+        addSwitch(warn, R.string.p_warn_conn, { Prefs.warnConn }, { Prefs.warnConn = it })
+        addSwitch(warn, R.string.p_warn_battery, { Prefs.warnBattery }, { Prefs.warnBattery = it })
+        addValue(warn, R.string.p_battery_low, { "${Prefs.batteryLowPercent} %" }) { refresh ->
+            numberDialog(R.string.p_battery_low, Prefs.batteryLowPercent.toDouble(), 0, null, 20.0) {
+                Prefs.batteryLowPercent = it.toInt().coerceIn(1, 99); refresh()
+            }
+        }
+
+        // Aufzeichnung und Benachrichtigung
+        val rec = findViewById<LinearLayout>(R.id.prefRec)
+        addSwitch(rec, R.string.p_auto_record, { Prefs.autoRecord }, { Prefs.autoRecord = it })
+        addSwitch(rec, R.string.p_notif_values, { Prefs.notifValues }, { Prefs.notifValues = it })
+        addSwitch(rec, R.string.p_notif_buttons, { Prefs.notifButtons }, { Prefs.notifButtons = it })
+
+        // Anzeige
+        val disp = findViewById<LinearLayout>(R.id.prefDisplay)
+        val themeVals = listOf("system", "light", "dark")
+        val themeLabels = listOf(getString(R.string.o_system), getString(R.string.o_light), getString(R.string.o_dark))
+        addValue(disp, R.string.p_theme, { themeLabels[themeVals.indexOf(Prefs.theme).coerceAtLeast(0)] }) {
+            choiceDialog(R.string.p_theme, themeLabels, themeVals, Prefs.theme) { v -> Prefs.theme = v; App.applyTheme(v) }
+        }
+        val langVals = listOf("system", "de", "en")
+        val langLabels = listOf(getString(R.string.o_system), "Deutsch", "English")
+        addValue(disp, R.string.p_language, { langLabels[langVals.indexOf(Prefs.language).coerceAtLeast(0)] }) {
+            choiceDialog(R.string.p_language, langLabels, langVals, Prefs.language) { v -> Prefs.language = v; App.applyLanguage(v) }
+        }
+        val mainVals = listOf("usv", "cpm")
+        val mainLabels = listOf(getString(R.string.o_usv), getString(R.string.o_cpm))
+        addValue(disp, R.string.p_main_value, { mainLabels[mainVals.indexOf(Prefs.mainValue).coerceAtLeast(0)] }) { refresh ->
+            choiceDialog(R.string.p_main_value, mainLabels, mainVals, Prefs.mainValue) { v ->
+                Prefs.mainValue = v; refresh(); afterPrefChange()
+            }
+        }
+
+        // Safecast
+        val sc = findViewById<LinearLayout>(R.id.prefSafecast)
+        addValue(sc, R.string.p_api_key, {
+            val k = Prefs.apiKey
+            if (k.isBlank()) getString(R.string.not_set) else "••••" + k.takeLast(4)
+        }) { refresh -> textDialog(R.string.p_api_key, Prefs.apiKey, R.string.p_api_key_msg) { Prefs.apiKey = it; refresh() } }
+        addValue(sc, R.string.p_credits, { Prefs.credits.ifBlank { getString(R.string.not_set) } }) { refresh ->
+            textDialog(R.string.p_credits, Prefs.credits, R.string.sc_credits_hint) { Prefs.credits = it; refresh() }
+        }
+        addValue(sc, R.string.p_cities, { Prefs.cities.ifBlank { getString(R.string.not_set) } }) { refresh ->
+            textDialog(R.string.p_cities, Prefs.cities, R.string.sc_cities_hint) { Prefs.cities = it; refresh() }
+        }
+        val link = TextView(this).apply {
+            setText(R.string.sc_get_key); setTextColor(col(R.color.acc)); textSize = 15f
+            minHeight = (40 * resources.displayMetrics.density).toInt(); gravity = android.view.Gravity.CENTER_VERTICAL
+            setOnClickListener { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Safecast.BASE + "/"))) }
+        }
+        sc.addView(link)
     }
 
     private fun renderSettings() {
-        val keys = listOf("Nano-ID", "Bluetooth-Name", "Bluetooth-Adresse", "Hersteller", "Modell", "BLEBee Hardware", "BLEBee Firmware")
-        findViewById<TextView>(R.id.setAuto).text = keys.joinToString("\n") { "$it: ${Live.deviceInfo[it] ?: "–"}" }
+        val keys = listOf(
+            "nano_id" to R.string.i_nano_id, "bt_name" to R.string.i_bt_name, "bt_addr" to R.string.i_bt_addr,
+            "manufacturer" to R.string.i_manufacturer, "model" to R.string.i_model,
+            "ble_hw" to R.string.i_ble_hw, "ble_fw" to R.string.i_ble_fw,
+        )
+        findViewById<TextView>(R.id.setAuto).text = keys.joinToString("\n") { (k, label) -> "${getString(label)}: ${Live.deviceInfo[k] ?: "–"}" }
         findViewById<TextView>(R.id.setManual).text = manualFields.joinToString("\n") { (key, def) ->
-            "${def.first}: ${prefs.getString(key, def.second).orEmpty().ifBlank { "–" }}"
+            "${getString(def.first)}: ${prefs.getString(key, def.second).orEmpty().ifBlank { "–" }}"
         }
-        val version = try {
-            packageManager.getPackageInfo(packageName, 0).versionName
-        } catch (_: Exception) { "?" }
-        findViewById<TextView>(R.id.setVersion).text = "Version $version"
+        val version = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (_: Exception) { "?" }
+        findViewById<TextView>(R.id.setVersion).text = getString(R.string.version, version)
         val pm = getSystemService(POWER_SERVICE) as PowerManager
         val ignoring = pm.isIgnoringBatteryOptimizations(packageName)
         findViewById<Button>(R.id.btnBattery).visibility = if (ignoring) View.GONE else View.VISIBLE
-        findViewById<TextView>(R.id.setBatteryHint).text = if (ignoring)
-            "Akku-Optimierung ist für die App ausgeschaltet. Gut für lange Aufzeichnungen."
-        else "Damit Android die App bei langen Aufzeichnungen nicht beendet."
+        findViewById<TextView>(R.id.setBatteryHint).setText(if (ignoring) R.string.battery_opt_off else R.string.battery_opt_hint)
     }
 
     private fun editManual() {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(48, 16, 48, 0) }
         val inputs = manualFields.map { (key, def) ->
-            box.addView(TextView(this).apply { text = def.first; setPadding(0, 16, 0, 0) })
+            box.addView(TextView(this).apply { setText(def.first); setPadding(0, 16, 0, 0) })
             EditText(this).apply { setText(prefs.getString(key, def.second)); box.addView(this) }
         }
-        val scroll = android.widget.ScrollView(this).apply { addView(box) }
         AlertDialog.Builder(this)
-            .setTitle("Mein Gerät")
-            .setView(scroll)
-            .setPositiveButton("Speichern") { _, _ ->
+            .setTitle(R.string.sec_my_device)
+            .setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton(R.string.save) { _, _ ->
                 val e = prefs.edit()
                 manualFields.forEachIndexed { i, (key, _) -> e.putString(key, inputs[i].text.toString().trim()) }
                 e.apply(); renderSettings()
             }
-            .setNegativeButton("Abbrechen", null)
+            .setNegativeButton(R.string.cancel, null)
             .show()
     }
 
@@ -520,7 +780,7 @@ class MainActivity : AppCompatActivity() {
             style = Paint.Style.STROKE; color = 0xFF101418.toInt(); strokeWidth = 2f
         }
         private val hi = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE; color = 0xFFFFFFFF.toInt(); strokeWidth = 4f
+            style = Paint.Style.STROKE; color = 0xFF2E7DFF.toInt(); strokeWidth = 5f
         }
         private val pt = Point()
 

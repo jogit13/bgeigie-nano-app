@@ -46,7 +46,7 @@ class Recording(val log: File) {
 
     private fun defaultTitle(): String = try {
         val d = SimpleDateFormat("yyyyMMdd-HHmm", Locale.ROOT).parse(base)!!
-        SimpleDateFormat("EEE dd.MM.yyyy, HH:mm", Locale.GERMAN).format(d)
+        SimpleDateFormat("dd.MM.yyyy, HH:mm", Locale.ROOT).format(d)
     } catch (_: Exception) { base }
 
     /** Messpunkte laden. Ohne .times-Datei werden 5-s-Abstände angenommen. */
@@ -65,13 +65,13 @@ class Recording(val log: File) {
     fun stats(): Stats {
         val m = meta()
         val c = m.optJSONObject("stats")
-        if (c != null && c.optLong("logModified") == log.lastModified()) {
+        if (c != null && c.optLong("logModified") == log.lastModified() && c.optDouble("factor") == Reading.factor) {
             return Stats(c.getInt("count"), c.getInt("gps"), c.getLong("start"), c.getLong("end"),
                 c.getDouble("mean"), c.getInt("max"), c.getDouble("dose"), c.getDouble("km"))
         }
         val s = compute(samples())
         m.put("stats", JSONObject().apply {
-            put("logModified", log.lastModified()); put("count", s.count); put("gps", s.withGps)
+            put("logModified", log.lastModified()); put("factor", Reading.factor); put("count", s.count); put("gps", s.withGps)
             put("start", s.start); put("end", s.end); put("mean", s.meanCpm); put("max", s.maxCpm)
             put("dose", s.doseUsv); put("km", s.distanceKm)
         })
@@ -80,6 +80,11 @@ class Recording(val log: File) {
     }
 
     fun rename(newTitle: String) { title = newTitle }
+
+    /** Safecast-Import-Nummer nach erfolgreichem Upload. */
+    var safecastId: Long
+        get() = meta().optLong("safecast_id", 0)
+        set(v) { val m = meta(); m.put("safecast_id", v); metaFile.writeText(m.toString()) }
 
     fun delete() { log.delete(); timesFile.delete(); metaFile.delete() }
 

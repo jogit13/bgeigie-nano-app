@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/tabLive"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
@@ -24,6 +25,18 @@
             android:layout_marginTop="2dp"
             android:textSize="14sp" />
 
+        <!-- Warnungen und Alarm -->
+        <TextView
+            android:id="@+id/warnBox"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_warn"
+            android:padding="12dp"
+            android:textColor="@color/warn_ink"
+            android:textSize="15sp"
+            android:visibility="gone" />
+
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -31,18 +44,18 @@
             android:orientation="horizontal">
             <Button
                 android:id="@+id/btnConnect"
-                style="@style/Widget.Material3.Button.OutlinedButton"
+                style="@style/OutlinedBtn"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="Verbinden" />
+                android:text="@string/connect" />
             <Button
                 android:id="@+id/btnRec"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
                 android:layout_weight="1"
-                android:text="Aufzeichnen" />
+                android:text="@string/record" />
         </LinearLayout>
 
         <!-- Messwerte -->
@@ -56,32 +69,32 @@
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:orientation="vertical">
-                    <TextView style="@style/Hint" android:layout_marginTop="0dp" android:text="Dosisleistung" />
+                    <TextView android:id="@+id/bigALabel" style="@style/Hint" android:layout_marginTop="0dp" />
                     <TextView
-                        android:id="@+id/usv"
+                        android:id="@+id/bigA"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="–"
                         android:textColor="@color/ink"
                         android:textSize="42sp"
                         android:textStyle="bold" />
-                    <TextView style="@style/Hint" android:layout_marginTop="0dp" android:text="µSv/h" />
+                    <TextView android:id="@+id/bigAUnit" style="@style/Hint" android:layout_marginTop="0dp" />
                 </LinearLayout>
                 <LinearLayout
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:orientation="vertical">
-                    <TextView style="@style/Hint" android:layout_marginTop="0dp" android:text="Zählrate" />
+                    <TextView android:id="@+id/bigBLabel" style="@style/Hint" android:layout_marginTop="0dp" />
                     <TextView
-                        android:id="@+id/cpm"
+                        android:id="@+id/bigB"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="–"
                         android:textColor="@color/acc"
-                        android:textSize="42sp"
+                        android:textSize="30sp"
                         android:textStyle="bold" />
-                    <TextView style="@style/Hint" android:layout_marginTop="0dp" android:text="CPM" />
+                    <TextView android:id="@+id/bigBUnit" style="@style/Hint" android:layout_marginTop="0dp" />
                 </LinearLayout>
             </LinearLayout>
 
@@ -103,36 +116,35 @@
 
         <!-- Verlauf -->
         <LinearLayout style="@style/Card">
-            <TextView style="@style/CardTitle" android:text="Verlauf (CPM)" />
+            <TextView style="@style/CardTitle" android:text="@string/history_cpm" />
             <com.google.android.material.button.MaterialButtonToggleGroup
                 android:id="@+id/window"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
-                android:orientation="horizontal"
                 android:gravity="center"
-                xmlns:app="http://schemas.android.com/apk/res-auto"
-                app:singleSelection="true"
+                android:orientation="horizontal"
+                app:checkedButton="@+id/w10"
                 app:selectionRequired="true"
-                app:checkedButton="@+id/w10">
-                <Button android:id="@+id/w10" style="@style/Widget.Material3.Button.OutlinedButton"
-                    android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="10 min" />
-                <Button android:id="@+id/w60" style="@style/Widget.Material3.Button.OutlinedButton"
-                    android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="1 h" />
-                <Button android:id="@+id/wAll" style="@style/Widget.Material3.Button.OutlinedButton"
-                    android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Alles" />
+                app:singleSelection="true">
+                <Button android:id="@+id/w10" style="@style/OutlinedBtn"
+                    android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/w_10min" />
+                <Button android:id="@+id/w60" style="@style/OutlinedBtn"
+                    android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/w_1h" />
+                <Button android:id="@+id/wAll" style="@style/OutlinedBtn"
+                    android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/w_all" />
             </com.google.android.material.button.MaterialButtonToggleGroup>
             <at.jogit.bgeigie.CpmChart
                 android:id="@+id/chart"
                 android:layout_width="match_parent"
                 android:layout_height="170dp"
                 android:layout_marginTop="6dp" />
-            <TextView style="@style/Hint" android:text="Antippen zeigt den Wert zu einem Zeitpunkt. „Alles“ = seit App-Start." />
+            <TextView style="@style/Hint" android:text="@string/chart_hint_live" />
         </LinearLayout>
 
         <!-- Karte -->
         <LinearLayout style="@style/Card">
-            <TextView style="@style/CardTitle" android:text="Karte" />
+            <TextView style="@style/CardTitle" android:text="@string/map" />
             <FrameLayout
                 android:layout_width="match_parent"
                 android:layout_height="320dp"
@@ -147,10 +159,10 @@
                     android:layout_height="wrap_content"
                     android:layout_gravity="bottom|end"
                     android:layout_margin="8dp"
-                    android:text="Zur Position"
+                    android:text="@string/recenter"
                     android:visibility="gone" />
             </FrameLayout>
-            <TextView style="@style/Hint" android:text="Messpunkte mit GPS-Fix seit App-Start. Grün &lt; 0,2 · Gelb &lt; 0,5 · Orange &lt; 1 · Rot ≥ 1 µSv/h" />
+            <TextView style="@style/Hint" android:text="@string/map_hint_live" />
         </LinearLayout>
 
         <!-- Rohdaten -->
@@ -159,20 +171,18 @@
                 android:id="@+id/rawHeader"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:minHeight="40dp"
                 android:gravity="center_vertical"
+                android:minHeight="40dp"
                 android:orientation="horizontal">
                 <TextView
                     android:id="@+id/rawTitle"
                     style="@style/CardTitle"
                     android:layout_width="0dp"
-                    android:layout_weight="1"
-                    android:text="Rohdaten" />
+                    android:layout_weight="1" />
                 <TextView
                     android:id="@+id/rawToggle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Mehr ▾"
                     android:textColor="@color/acc" />
             </LinearLayout>
             <TextView

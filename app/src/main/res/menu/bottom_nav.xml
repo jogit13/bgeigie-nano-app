@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <menu xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:id="@+id/nav_live" android:icon="@drawable/ic_live" android:title="Live" />
-    <item android:id="@+id/nav_recs" android:icon="@drawable/ic_list" android:title="Aufzeichnungen" />
-    <item android:id="@+id/nav_settings" android:icon="@drawable/ic_settings" android:title="Einstellungen" />
+    <item android:id="@+id/nav_live" android:icon="@drawable/ic_live" android:title="@string/tab_live" />
+    <item android:id="@+id/nav_recs" android:icon="@drawable/ic_list" android:title="@string/tab_recs" />
+    <item android:id="@+id/nav_settings" android:icon="@drawable/ic_settings" android:title="@string/tab_settings" />
 </menu>

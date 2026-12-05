@@ -1,24 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="bg">#101418</color>
-    <color name="panel">#192027</color>
-    <color name="line">#2A333D</color>
-    <color name="ink">#E9EEF2</color>
-    <color name="mute">#8D9AA6</color>
-    <color name="acc">#FFD23F</color>
-    <color name="rec">#FF5A5F</color>
 
-    <style name="AppTheme" parent="Theme.Material3.Dark.NoActionBar">
-        <item name="colorPrimary">@color/acc</item>
-        <item name="colorOnPrimary">#101418</item>
-        <item name="colorSecondaryContainer">#3A3420</item>
-        <item name="colorOnSecondaryContainer">@color/acc</item>
+    <style name="AppTheme" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/acc_fill</item>
+        <item name="colorOnPrimary">@color/on_acc</item>
+        <item name="colorSecondaryContainer">@color/line</item>
+        <item name="colorOnSecondaryContainer">@color/ink</item>
+        <item name="colorOnSurface">@color/ink</item>
+        <item name="colorOnSurfaceVariant">@color/mute</item>
+        <item name="colorOnBackground">@color/ink</item>
         <item name="colorSurface">@color/panel</item>
         <item name="colorSurfaceContainer">@color/panel</item>
         <item name="colorOutline">@color/line</item>
         <item name="android:windowBackground">@color/bg</item>
         <item name="android:statusBarColor">@color/bg</item>
         <item name="android:navigationBarColor">@color/panel</item>
+        <item name="android:windowLightStatusBar">@bool/light_bars</item>
+    </style>
+
+    <style name="OutlinedBtn" parent="Widget.Material3.Button.OutlinedButton">
+        <item name="android:textColor">@color/acc</item>
+        <item name="strokeColor">@color/line</item>
     </style>
 
     <style name="Card">
