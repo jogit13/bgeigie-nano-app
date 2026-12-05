@@ -2,14 +2,53 @@
 <resources>
     <color name="bg">#101418</color>
     <color name="panel">#192027</color>
+    <color name="line">#2A333D</color>
     <color name="ink">#E9EEF2</color>
     <color name="mute">#8D9AA6</color>
     <color name="acc">#FFD23F</color>
-    <style name="AppTheme" parent="Theme.AppCompat.NoActionBar">
+    <color name="rec">#FF5A5F</color>
+
+    <style name="AppTheme" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">@color/acc</item>
+        <item name="colorOnPrimary">#101418</item>
+        <item name="colorSecondaryContainer">#3A3420</item>
+        <item name="colorOnSecondaryContainer">@color/acc</item>
+        <item name="colorSurface">@color/panel</item>
+        <item name="colorSurfaceContainer">@color/panel</item>
+        <item name="colorOutline">@color/line</item>
         <item name="android:windowBackground">@color/bg</item>
         <item name="android:statusBarColor">@color/bg</item>
-        <item name="android:navigationBarColor">@color/bg</item>
-        <item name="colorAccent">@color/acc</item>
+        <item name="android:navigationBarColor">@color/panel</item>
+    </style>
+
+    <style name="Card">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">12dp</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:padding">14dp</item>
+        <item name="android:background">@drawable/bg_card</item>
+    </style>
+    <style name="CardTitle">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:textColor">@color/ink</item>
+    </style>
+    <style name="Hint">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">6dp</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:textColor">@color/mute</item>
+    </style>
+    <style name="Body">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">6dp</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:lineSpacingExtra">3dp</item>
         <item name="android:textColor">@color/ink</item>
     </style>
 </resources>

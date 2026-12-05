@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/tabSettings"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:visibility="gone">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="14dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Einstellungen"
+            android:textColor="@color/ink"
+            android:textSize="22sp"
+            android:textStyle="bold" />
+        <TextView
+            style="@style/Hint"
+            android:text="Alarm, Warnungen, Benachrichtigung, Sprache und Design folgen im nächsten Update." />
+
+        <!-- Gerät, automatisch ausgelesen -->
+        <LinearLayout style="@style/Card">
+            <TextView style="@style/CardTitle" android:text="Gerät" />
+            <TextView style="@style/Hint" android:text="Automatisch vom Nano und vom BLEBee ausgelesen." />
+            <TextView android:id="@+id/setAuto" style="@style/Body" android:textIsSelectable="true" />
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="horizontal">
+                <Button
+                    android:id="@+id/btnForget"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Neu suchen" />
+                <Button
+                    android:id="@+id/btnDemo"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:layout_weight="1"
+                    android:text="Demo-Modus" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Gerät, von Hand -->
+        <LinearLayout style="@style/Card">
+            <TextView style="@style/CardTitle" android:text="Mein Gerät" />
+            <TextView style="@style/Hint" android:text="Wird nicht über Bluetooth gesendet, darum hier von Hand gepflegt." />
+            <TextView android:id="@+id/setManual" style="@style/Body" android:textIsSelectable="true" />
+            <Button
+                android:id="@+id/btnEditManual"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="Bearbeiten" />
+        </LinearLayout>
+
+        <!-- Messwerte verstehen -->
+        <LinearLayout style="@style/Card">
+            <TextView style="@style/CardTitle" android:text="Messwerte verstehen" />
+            <TextView style="@style/Body" android:text="@string/info_measure" />
+        </LinearLayout>
+
+        <!-- App -->
+        <LinearLayout style="@style/Card">
+            <TextView style="@style/CardTitle" android:text="Über die App" />
+            <TextView android:id="@+id/setVersion" style="@style/Body" />
+            <TextView
+                android:id="@+id/setRepo"
+                style="@style/Body"
+                android:minHeight="40dp"
+                android:gravity="center_vertical"
+                android:text="Quellcode auf GitHub: jogit13/bgeigie-nano-app"
+                android:textColor="@color/acc" />
+            <Button
+                android:id="@+id/btnBattery"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="Akku-Optimierung ausschalten" />
+            <TextView
+                android:id="@+id/setBatteryHint"
+                style="@style/Hint"
+                android:text="Damit Android die App bei langen Aufzeichnungen nicht beendet." />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

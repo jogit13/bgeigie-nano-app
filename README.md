@@ -1,7 +1,7 @@
 # bGeigie Live – Android-App für den Safecast bGeigie Nano
 
 Verbindet sich per Bluetooth LE mit dem BLEBee-Modul im bGeigie Nano, zeigt die Messwerte live,
-zeichnet Fahrten auf und exportiert sie als Safecast-LOG-Datei.
+zeichnet Messungen auf und exportiert sie als Safecast-LOG-Datei.
 
 ## Installieren
 Unter **Releases** die neueste `bgeigie-nano-<nr>.apk` am Handy herunterladen und öffnen

@@ -47,6 +47,14 @@ class BgeigieService : Service() {
         val SVC: UUID = UUID.fromString("ef080d8c-c3be-41ff-bd3f-05a5f4795d7f")
         val RX: UUID = UUID.fromString("a1e8f5b1-696b-4e4c-87c6-69dfe0b0093b")
         val CCCD: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
+        private val DIS: UUID = UUID.fromString("0000180a-0000-1000-8000-00805f9b34fb")
+        /** Device Information Service: Kennung -> Anzeigename */
+        private val DIS_CHARS = linkedMapOf(
+            "00002a29-0000-1000-8000-00805f9b34fb" to "Hersteller",
+            "00002a24-0000-1000-8000-00805f9b34fb" to "Modell",
+            "00002a27-0000-1000-8000-00805f9b34fb" to "BLEBee Hardware",
+            "00002a26-0000-1000-8000-00805f9b34fb" to "BLEBee Firmware",
+        )
 
         const val ACTION_CONNECT = "connect"
         const val ACTION_FORGET = "forget"
@@ -73,6 +81,8 @@ class BgeigieService : Service() {
     private var demo = false
     private val buf = StringBuilder()
     private var writer: BufferedWriter? = null
+    private var timesWriter: BufferedWriter? = null
+    private val readQueue = ArrayDeque<BluetoothGattCharacteristic>()
     private var demoTotal = 0L
     private var demoLat = 48.2082
     private var demoLon = 16.3738
@@ -248,7 +258,28 @@ class BgeigieService : Service() {
                 @Suppress("DEPRECATION")
                 g.writeDescriptor(d)
             }
+            val btName = g.device.name ?: "–"
+            val btAddr = g.device.address
+            main.post { putInfo("Bluetooth-Name", btName); putInfo("Bluetooth-Adresse", btAddr) }
+            readQueue.clear()
+            g.getService(DIS)?.let { dis ->
+                DIS_CHARS.keys.forEach { k -> dis.getCharacteristic(UUID.fromString(k))?.let { readQueue.add(it) } }
+            }
             setStatus("Verbunden: ${g.device.name ?: g.device.address}", true)
+        }
+
+        // Nach dem Einschalten der Benachrichtigungen die Geräteinfos nacheinander lesen
+        override fun onDescriptorWrite(g: BluetoothGatt, d: BluetoothGattDescriptor, status: Int) { readNext(g) }
+
+        override fun onCharacteristicRead(g: BluetoothGatt, ch: BluetoothGattCharacteristic, value: ByteArray, status: Int) {
+            storeInfo(ch, value); readNext(g)
+        }
+
+        @Deprecated("Deprecated in Java")
+        override fun onCharacteristicRead(g: BluetoothGatt, ch: BluetoothGattCharacteristic, status: Int) {
+            if (Build.VERSION.SDK_INT >= 33) return
+            @Suppress("DEPRECATION")
+            storeInfo(ch, ch.value ?: ByteArray(0)); readNext(g)
         }
 
         override fun onCharacteristicChanged(g: BluetoothGatt, ch: BluetoothGattCharacteristic, value: ByteArray) {
@@ -263,6 +294,23 @@ class BgeigieService : Service() {
             val text = String(ch.value ?: return, Charsets.US_ASCII)
             main.post { onChunk(text) }
         }
+    }
+
+    private fun readNext(g: BluetoothGatt) {
+        val ch = readQueue.removeFirstOrNull() ?: return
+        if (!g.readCharacteristic(ch)) readNext(g)
+    }
+
+    private fun storeInfo(ch: BluetoothGattCharacteristic, value: ByteArray) {
+        val name = DIS_CHARS[ch.uuid.toString()] ?: return
+        val text = String(value, Charsets.UTF_8).trim { it <= ' ' || it == '\u0000' }
+        main.post { putInfo(name, text); Live.changed() }
+    }
+
+    /** Geräteinfo merken, damit sie auch ohne Verbindung unter „Über“ sichtbar ist. */
+    private fun putInfo(key: String, value: String) {
+        Live.deviceInfo[key] = value
+        prefs.edit().putString("info_$key", value).apply()
     }
 
     // ---------------- Daten ----------------
@@ -285,11 +333,17 @@ class BgeigieService : Service() {
         if (!Reading.checksumOk(line)) {
             Live.checksumErrors++; Live.changed(); return
         }
+        Reading.parseBattery(line)?.let { (v, pct) ->
+            Live.batteryVolts = v; Live.batteryPercent = pct; Live.changed(); return
+        }
         val r = Reading.parse(line) ?: return
-        Live.push(r)
+        val now = System.currentTimeMillis()
+        if (Live.deviceInfo["Nano-ID"] != r.deviceId) putInfo("Nano-ID", r.deviceId)
+        Live.push(r, now)
         if (Live.recording) {
             try {
                 writer?.apply { write(line); write("\r\n"); flush() }
+                timesWriter?.apply { write(now.toString()); write("\n"); flush() }
                 Live.recCount++
                 if (r.gpsValid) Live.recFix++
             } catch (_: Exception) {}
@@ -308,10 +362,11 @@ class BgeigieService : Service() {
         writer = BufferedWriter(FileWriter(f, true)).apply {
             write("# NEW LOG\r\n# format=1.4.5nano\r\n"); flush()
         }
+        timesWriter = BufferedWriter(FileWriter(File(dir, "${f.nameWithoutExtension}.times"), true))
         Live.recFile = f
         Live.recCount = 0
         Live.recFix = 0
-        Live.track.clear()
+        Live.recSamples.clear()
         Live.recording = true
         Live.changed()
         refreshNotification()
@@ -320,7 +375,9 @@ class BgeigieService : Service() {
     private fun stopRecording() {
         Live.recording = false
         try { writer?.close() } catch (_: Exception) {}
+        try { timesWriter?.close() } catch (_: Exception) {}
         writer = null
+        timesWriter = null
         Live.changed()
         refreshNotification()
     }
@@ -376,6 +433,7 @@ class BgeigieService : Service() {
         stopping = true
         main.removeCallbacksAndMessages(null)
         try { writer?.close() } catch (_: Exception) {}
+        try { timesWriter?.close() } catch (_: Exception) {}
         gatt?.close()
         super.onDestroy()
     }

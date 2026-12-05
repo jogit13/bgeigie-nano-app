@@ -22,7 +22,7 @@ data class Reading(
     val usvh: Double get() = cpm / CPM_PER_USVH
 
     companion object {
-        /** LND 7317, Safecast-Standard für den bGeigie Nano. */
+        /** LND 7317, Safecast-Standard für den bGeigie Nano (Cs-137-kalibriert). */
         const val CPM_PER_USVH = 334.0
 
         /** XOR aller Zeichen zwischen '$' und '*'. */
@@ -63,6 +63,18 @@ data class Reading(
             )
         }
 
+        /**
+         * Vorbereitung Akkustand: Die aktuelle Nano-Firmware sendet keinen Akkuwert.
+         * Eine künftige Firmware soll eine Zeile "$BNBAT,<Volt>,<Prozent>*CS" schicken.
+         * Gibt (Volt, Prozent) zurück, Prozent kann fehlen.
+         */
+        fun parseBattery(line: String): Pair<Double, Int?>? {
+            val p = line.substringBefore('*').split(',')
+            if (p.size < 2 || p[0] != "\$BNBAT") return null
+            val v = p[1].toDoubleOrNull() ?: return null
+            return v to p.getOrNull(2)?.toIntOrNull()
+        }
+
         fun colorFor(usvh: Double): Int = when {
             usvh < 0.2 -> 0xFF3ECF8E.toInt()
             usvh < 0.5 -> 0xFFFFD23F.toInt()
@@ -72,7 +84,17 @@ data class Reading(
     }
 }
 
-data class TrackPoint(val lat: Double, val lon: Double, val usvh: Double)
+/** Ein Messpunkt mit Zeitstempel des Handys (ms). */
+data class Sample(
+    val t: Long,
+    val cpm: Int,
+    val lat: Double?,
+    val lon: Double?,
+    val alt: Double,
+    val gps: Boolean,
+) {
+    val usvh: Double get() = cpm / Reading.CPM_PER_USVH
+}
 
 /** Gemeinsamer Zustand zwischen Service und Oberfläche. */
 object Live {
@@ -80,15 +102,22 @@ object Live {
     var connected = false
     var last: Reading? = null
     var lastAt: Long = 0
-    val history = ArrayDeque<Int>()        // CPM-Verlauf, max. 720 Werte (1 h)
-    val track = ArrayList<TrackPoint>()    // Punkte der laufenden Aufzeichnung
+    val history = ArrayList<Sample>()       // Verlauf der Sitzung, max. 12 h
     val rawLines = ArrayDeque<String>()
     var checksumErrors = 0
+
+    /** Akkustand vom Nano, null solange die Firmware nichts schickt. */
+    var batteryVolts: Double? = null
+    var batteryPercent: Int? = null
+
+    /** Ausgelesene Geräteinfos (Device Information Service des BLEBee). */
+    val deviceInfo = LinkedHashMap<String, String>()
 
     var recording = false
     var recFile: File? = null
     var recCount = 0
     var recFix = 0
+    val recSamples = ArrayList<Sample>()   // Punkte der laufenden Aufzeichnung
 
     private val main = Handler(Looper.getMainLooper())
     private val listeners = LinkedHashSet<() -> Unit>()
@@ -97,15 +126,14 @@ object Live {
     fun removeListener(l: () -> Unit) { listeners.remove(l) }
     fun changed() { main.post { listeners.toList().forEach { it() } } }
 
-    fun push(r: Reading) {
+    fun push(r: Reading, now: Long) {
         last = r
-        lastAt = System.currentTimeMillis()
-        history.addLast(r.cpm)
-        while (history.size > 720) history.removeFirst()
+        lastAt = now
+        val s = Sample(now, r.cpm, r.lat, r.lon, r.alt, r.gpsValid && r.lat != null && r.lon != null)
+        history.add(s)
+        if (history.size > 8640) history.subList(0, history.size - 8640).clear()
         rawLines.addFirst(r.raw)
         while (rawLines.size > 30) rawLines.removeLast()
-        if (recording && r.gpsValid && r.lat != null && r.lon != null) {
-            track.add(TrackPoint(r.lat, r.lon, r.usvh))
-        }
+        if (recording) recSamples.add(s)
     }
 }
