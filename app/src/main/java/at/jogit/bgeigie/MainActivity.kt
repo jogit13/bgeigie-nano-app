@@ -646,6 +646,9 @@ class MainActivity : AppCompatActivity() {
         "manual_sd" to (R.string.m_sd to "Kingston microSDHC 8 GB, Class 4"),
         "manual_display" to (R.string.m_display to "SSD1306 OLED 1.3″, 128×64"),
         "manual_alarm" to (R.string.m_alarm to "150 CPM"),
+        "manual_name" to (R.string.m_name to "Safecast"),
+        "manual_display_unit" to (R.string.m_display_unit to "µSv/h (gm=0)"),
+        "manual_bqmf" to (R.string.m_bqmf to "37 (Cs-137)"),
         "manual_battery" to (R.string.m_battery to "LiPo"),
         "manual_notes" to (R.string.m_notes to ""),
     )
