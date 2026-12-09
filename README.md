@@ -22,6 +22,7 @@ Neue Versionen lassen sich direkt über die alte installieren, die Aufzeichnunge
 - Design hell/dunkel/System, Sprache Deutsch/Englisch, Umrechnungsfaktor einstellbar
 - Punktmessung von Objekten: geführte Stufen (Hintergrund, offen, Papier, Abschirmung), Alpha/Beta/Gamma in Netto-CPM mit Unsicherheit, Foto, Position, CSV-Export (kein Safecast-Upload)
 - Handy-Position als Ersatz, wenn der Nano keinen GPS-Fix hat (nur App-intern, LOG-Dateien bleiben unverändert)
+- Mit Firmware 1.4.5+1 (Repo bgeigie-firmware-update): Akkustand, Gesamtdosis und Firmware-Version des Nano
 - Demo-Modus ohne Gerät
 
 ## Bluetooth

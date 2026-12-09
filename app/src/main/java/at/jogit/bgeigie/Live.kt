@@ -17,8 +17,10 @@ data class Reading(
     val lon: Double?,
     val alt: Double,
     val gpsValid: Boolean,
-    val hdop: String?,
-    val fixQuality: String?,
+    /** Anzahl Satelliten (Feld 14 der $BNRDD-Zeile) */
+    val sats: Int?,
+    /** HDOP x 100, wie TinyGPS es liefert (Feld 15) */
+    val hdopRaw: Int?,
 ) {
     val usvh: Double get() = cpm / factor
 
@@ -61,21 +63,26 @@ data class Reading(
                 lon = nmeaToDeg(p[9], p[10]),
                 alt = p[11].toDoubleOrNull() ?: 0.0,
                 gpsValid = p[12] == "A",
-                hdop = p.getOrNull(13),
-                fixQuality = p.getOrNull(14),
+                sats = p.getOrNull(13)?.toIntOrNull(),
+                hdopRaw = p.getOrNull(14)?.toIntOrNull(),
             )
         }
 
-        /**
-         * Vorbereitung Akkustand: Die aktuelle Nano-Firmware sendet keinen Akkuwert.
-         * Eine künftige Firmware soll eine Zeile "$BNBAT,<Volt>,<Prozent>*CS" schicken.
-         * Gibt (Volt, Prozent) zurück, Prozent kann fehlen.
-         */
-        fun parseBattery(line: String): Pair<Double, Int?>? {
+        /** Statuszeile der Firmware 1.4.5+1: "$BNBAT,<Volt>,<Prozent>,<Gesamtdosis µSv>,<Messzeit s>*CS" */
+        data class Status(val volts: Double, val percent: Int?, val doseUsv: Double?, val doseSeconds: Long?)
+
+        fun parseStatus(line: String): Status? {
             val p = line.substringBefore('*').split(',')
             if (p.size < 2 || p[0] != "\$BNBAT") return null
             val v = p[1].toDoubleOrNull() ?: return null
-            return v to p.getOrNull(2)?.toIntOrNull()
+            return Status(v, p.getOrNull(2)?.toIntOrNull(), p.getOrNull(3)?.toDoubleOrNull(), p.getOrNull(4)?.toLongOrNull())
+        }
+
+        /** Versionszeile beim Start: "$BNVER,<Version>,<Geräte-ID>*CS" → (Version, ID) */
+        fun parseVersion(line: String): Pair<String, String?>? {
+            val p = line.substringBefore('*').split(',')
+            if (p.size < 2 || p[0] != "\$BNVER" || p[1].isBlank()) return null
+            return p[1] to p.getOrNull(2)
         }
 
         fun colorFor(usvh: Double): Int = when {
@@ -116,6 +123,10 @@ object Live {
     /** Akkustand vom Nano, null solange die Firmware nichts schickt. */
     var batteryVolts: Double? = null
     var batteryPercent: Int? = null
+
+    /** Gesamtdosis laut Nano (seit dem letzten Zurücksetzen am Gerät), null ohne neue Firmware */
+    var nanoDoseUsv: Double? = null
+    var nanoDoseSeconds: Long? = null
 
     /** Ausgelesene Geräteinfos (Device Information Service des BLEBee). */
     val deviceInfo = LinkedHashMap<String, String>()

@@ -95,6 +95,7 @@ class BgeigieService : Service() {
     private var timesWriter: BufferedWriter? = null
     private var phoneWriter: BufferedWriter? = null
     private var noFixSince = 0L
+    private var announcedId: String? = null
     private val readQueue = ArrayDeque<BluetoothGattCharacteristic>()
     private var demoTotal = 0L
     private var demoLat = 48.2082
@@ -360,6 +361,7 @@ class BgeigieService : Service() {
 
     private fun disconnect() {
         stopping = true
+        announcedId = null
         lostAt = 0
         stopScan()
         gatt?.disconnect()
@@ -376,6 +378,7 @@ class BgeigieService : Service() {
             } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
                 g.close()
                 if (gatt == g) gatt = null
+                announcedId = null
                 if (!stopping) {
                     main.post { if (lostAt == 0L) lostAt = System.currentTimeMillis() }
                     setStatus(t(R.string.st_lost), false)
@@ -400,7 +403,7 @@ class BgeigieService : Service() {
                 @Suppress("DEPRECATION")
                 g.writeDescriptor(d)
             }
-            val btName = g.device.name ?: "–"
+            val btName = g.device.name ?: g.device.address
             val btAddr = g.device.address
             main.post {
                 putInfo("bt_name", btName); putInfo("bt_addr", btAddr)
@@ -411,7 +414,9 @@ class BgeigieService : Service() {
             g.getService(DIS)?.let { dis ->
                 DIS_CHARS.keys.forEach { k -> dis.getCharacteristic(UUID.fromString(k))?.let { readQueue.add(it) } }
             }
-            setStatus(t(R.string.st_connected, btName), true)
+            val nanoId = Live.deviceInfo["nano_id"]
+            setStatus(if (nanoId != null) t(R.string.st_connected_nano, nanoId) else t(R.string.st_connected, btName), true)
+            announcedId = nanoId
         }
 
         // Nach dem Einschalten der Benachrichtigungen die Geräteinfos nacheinander lesen
@@ -479,12 +484,25 @@ class BgeigieService : Service() {
         if (!Reading.checksumOk(line)) {
             Live.checksumErrors++; Live.changed(); return
         }
-        Reading.parseBattery(line)?.let { (v, pct) ->
-            Live.batteryVolts = v; Live.batteryPercent = pct; Live.changed(); return
+        Reading.parseStatus(line)?.let { st ->
+            Live.batteryVolts = st.volts; Live.batteryPercent = st.percent
+            if (st.doseUsv != null) Live.nanoDoseUsv = st.doseUsv
+            if (st.doseSeconds != null) Live.nanoDoseSeconds = st.doseSeconds
+            Live.changed(); refreshNotification(); return
+        }
+        Reading.parseVersion(line)?.let { (ver, id) ->
+            putInfo("nano_fw", ver)
+            if (!id.isNullOrBlank()) putInfo("nano_id", id)
+            Live.changed(); return
         }
         val r = Reading.parse(line) ?: return
         val now = System.currentTimeMillis()
         if (Live.deviceInfo["nano_id"] != r.deviceId) putInfo("nano_id", r.deviceId)
+        // sobald die Geräte-ID bekannt ist, die Statuszeile damit beschriften
+        if (!demo && Live.connected && announcedId != r.deviceId) {
+            announcedId = r.deviceId
+            setStatus(t(R.string.st_connected_nano, r.deviceId), true)
+        }
         if (r.gpsValid) lastFixAt = now
         // Handy-Position als Ersatz, wenn der Nano länger als 15 s keinen Fix hat
         val phone: android.location.Location? = if (r.gpsValid || Prefs.phoneLocation != "fallback") {
@@ -563,7 +581,7 @@ class BgeigieService : Service() {
             }
             val t = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.ROOT)
                 .apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date())
-            val body = "BNRDD,9999,$t,$cpm,$c5,$demoTotal,A,${dm(demoLat, 2)},N,${dm(demoLon, 3)},E,180.00,A,95,1"
+            val body = "BNRDD,9999,$t,$cpm,$c5,$demoTotal,A,${dm(demoLat, 2)},N,${dm(demoLon, 3)},E,180.00,A,8,95"
             var x = 0
             for (ch in body) x = x xor ch.code
             val line = "$" + body + "*" + String.format(Locale.ROOT, "%02X", x) + "\r\n"

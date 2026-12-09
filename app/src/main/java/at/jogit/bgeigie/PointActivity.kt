@@ -58,6 +58,15 @@ class PointActivity : AppCompatActivity() {
         if (ok) { photoTaken = true; showPhoto() }
     }
 
+    private val saveCsv = registerForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        if (uri != null) {
+            contentResolver.openOutputStream(uri)?.use { out ->
+                out.write((PointMeasurement.CSV_HEADER + "\n" + pm.csvRow() + "\n").toByteArray(Charsets.UTF_8))
+            }
+            toast(getString(R.string.saved))
+        }
+    }
+
     private val locPerm = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         fetchLocation()
     }
@@ -432,25 +441,12 @@ class PointActivity : AppCompatActivity() {
                 .setPositiveButton(R.string.delete) { _, _ -> pm.delete(this); finish() }
                 .setNegativeButton(R.string.cancel, null).show()
         }
-        findViewById<Button>(R.id.ptShare).apply { visibility = View.VISIBLE; setOnClickListener { shareText() } }
-    }
-
-    private fun shareText() {
-        val text = buildString {
-            append(pm.name.ifBlank { getString(R.string.point) }).append('\n')
-            append(SimpleDateFormat("dd.MM.yyyy HH:mm", loc).format(Date(pm.created))).append("\n\n")
-            if (pm.notes.isNotBlank()) append(pm.notes).append("\n\n")
-            append(resultText())
-            val la = pm.lat; val lo = pm.lon
-            if (la != null && lo != null) append('\n').append(String.format(Locale.ROOT,
-                "\nhttps://www.openstreetmap.org/?mlat=%.6f&mlon=%.6f", la, lo))
+        findViewById<Button>(R.id.ptShare).apply {
+            visibility = View.VISIBLE
+            setOnClickListener {
+                val safe = pm.name.replace(Regex("[^\\p{L}\\p{N} ._-]"), "").trim().ifBlank { pm.id }
+                saveCsv.launch("$safe.csv")
+            }
         }
-        val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
-        val f = pm.photo(this)
-        if (f.exists()) {
-            val uri = FileProvider.getUriForFile(this, "$packageName.files", f)
-            i.setType("image/jpeg").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        startActivity(Intent.createChooser(i, getString(R.string.pt_share)))
     }
 }

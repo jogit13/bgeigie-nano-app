@@ -190,7 +190,7 @@
     <string name="point_btn">Point measurement (object)</string>
     <string name="kind_routes">Routes</string>
     <string name="kind_points">Point measurements</string>
-    <string name="points_csv">Share all as CSV</string>
+    <string name="points_csv">Export all as CSV</string>
     <string name="points_empty">No point measurements yet. Start one in the “Live” tab with “Point measurement”.</string>
     <string name="loc_title">Use phone location?</string>
     <string name="loc_msg">If the Nano has no GPS fix (e.g. indoors), the app can use the phone position for the map and for point measurements. It is queried directly from Android, without Google services. LOG files and Safecast always only get the Nano GPS.</string>
@@ -256,7 +256,6 @@
     <string name="pt_discard">Discard</string>
     <string name="pt_discard_q">Discard the point measurement?</string>
     <string name="pt_delete_q">Delete point measurement?</string>
-    <string name="pt_share">Share</string>
     <string name="pt_note_thin">Note: the shielding (below 1.1 g/cm²) does not stop all beta radiation. With uranium glass or minerals the gamma value can contain a considerable beta share and the beta value is too low.</string>
     <string name="pt_note_medium">Note: the shielding is enough for uranium glass, but not completely for uranium/radium minerals (Bi-214). There the gamma value can contain a small beta share.</string>
     <string name="pt_note_lead">Note: lead also attenuates gamma radiation noticeably, the gamma value is too low. Lead is toxic.</string>
@@ -270,6 +269,14 @@
     <string name="c_ratio">%1$.1f× background</string>
     <string name="c_stages">Steps (gross):</string>
     <string name="c_counts">counts</string>
+    <string name="st_connected_nano">Connected to Nano %1$s</string>
+    <string name="d_sats">Satellites: %1$d</string>
+    <string name="d_nano_dose">Total dose (Nano): %1$.2f µSv in %2$.1f h</string>
+    <string name="i_nano_fw">Nano firmware</string>
+    <string name="csv_save">Save CSV file</string>
+    <string name="csv_share">Share CSV file</string>
+    <string name="csv_file_name">point_measurements.csv</string>
+    <string name="pt_save_csv">Save this measurement as CSV</string>
     <string name="info_measure" formatted="false">• CPM (counts per minute) is the actual measurement: how often the tube registers a particle per minute. The number depends on the device; another counter shows different CPM at the same place.\n\n• µSv/h is a dose rate. For the bGeigie Nano with the LND 7317 pancake tube, 334 CPM correspond to about 1 µSv/h. The factor is calibrated to the gamma radiation of caesium-137. For other emitters, especially beta or alpha sources right at the tube, the µSv/h value is only a rough estimate.\n\n• Bq/m² (on the Nano display) is a model calculation, CPM × 37: it assumes all radiation comes from Cs-137 spread evenly on the ground. In Austria most radiation is natural (potassium-40, uranium and thorium series, cosmic radiation), so the value shows an apparent contamination and says little.\n\n• Context: natural background radiation in Austria is usually 0.1–0.2 µSv/h, roughly 30–70 CPM on the Nano. It is higher in the mountains and on granite.\n\n• Units: becquerel (Bq) = activity of a source, 1 decay per second. Gray (Gy) = absorbed energy, 1 J/kg. Sievert (Sv) = gray weighted by biological effect (gamma and beta 1:1, alpha 20:1).\n\n• Dead time: the firmware corrects the CPM for the dead time of the LND 7317 so that high count rates are not underestimated.\n\n• Dose of a recording: the app sums µSv/h × time over all readings. This is an estimate of the ambient dose, not a personal dose.</string>
     <string name="info_controls" formatted="false">• Start screen: firmware version, battery in %, device number (#3119), mode and alarm threshold (150 CPM for you). The settings come from the file SAFECAST.TXT on the SD card.\n\n• Slide switch: on/off. Only charge via mini-USB while switched off (approx. 5–6 h, the yellow LED dims when full). Runtime while recording about 35–40 h.\n\n• Toggle switch (mode): record (bGeigie, writes LOG files to the SD card) or display only (xGeigie, no file). With an almost empty battery the firmware switches to display only by itself. Readings are sent via Bluetooth in both modes.\n\n• DIP switch 1: speaker clicks and blue COUNT LED. OFF = off.\n• DIP switch 2: red LOG/ALARM LED. OFF = off. Both are ON on your device.\n\n• Push button next to “Audio out”: no function in firmware 1.4.5 (pin D3 is prepared but never read). Candidate for the firmware update.\n\n• LEDs: blue COUNT LED blinks with every pulse. Red LOG/ALARM LED flickers while recording and stays lit on alarm (only with GPS fix, SD card, battery above 10 % and after 1 min). Red LED on the GPS: blinks every second without fix, every 10 s with fix.\n\n• Hotspot display: above the alarm threshold the display shows the value of the last 5 s instead of the 60 s average (“5s” instead of “60s”). The LOG file always contains both values.\n\n• Programming port: 6-pin header at the board edge (FTDI, 3.3 V) to the Arduino Fio. The firmware is updated through it.</string>
 </resources>

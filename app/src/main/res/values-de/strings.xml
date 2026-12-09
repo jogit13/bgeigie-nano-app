@@ -190,7 +190,7 @@
     <string name="point_btn">Punktmessung (Objekt)</string>
     <string name="kind_routes">Strecken</string>
     <string name="kind_points">Punktmessungen</string>
-    <string name="points_csv">Alle als CSV teilen</string>
+    <string name="points_csv">Alle als CSV exportieren</string>
     <string name="points_empty">Noch keine Punktmessungen. Starte eine im Tab „Live“ mit „Punktmessung“.</string>
     <string name="loc_title">Handy-Position verwenden?</string>
     <string name="loc_msg">Wenn der Nano keinen GPS-Fix hat (z. B. drinnen), kann die App die Position des Handys für die Karte und für Punktmessungen verwenden. Sie wird direkt über Android abgefragt, ohne Google-Dienste. LOG-Dateien und Safecast bekommen immer nur das Nano-GPS.</string>
@@ -256,7 +256,6 @@
     <string name="pt_discard">Verwerfen</string>
     <string name="pt_discard_q">Punktmessung verwerfen?</string>
     <string name="pt_delete_q">Punktmessung löschen?</string>
-    <string name="pt_share">Teilen</string>
     <string name="pt_note_thin">Hinweis: Die Abschirmung (unter 1,1 g/cm²) hält nicht alle Betastrahlung ab. Bei Uranglas oder Mineralen kann der Gamma-Wert einen deutlichen Beta-Anteil enthalten, der Beta-Wert ist dann zu niedrig.</string>
     <string name="pt_note_medium">Hinweis: Die Abschirmung reicht für Uranglas, aber nicht ganz für Uran- und Radiumminerale (Bi-214). Dort kann der Gamma-Wert einen kleinen Beta-Anteil enthalten.</string>
     <string name="pt_note_lead">Hinweis: Blei schwächt auch die Gammastrahlung deutlich ab, der Gamma-Wert fällt zu niedrig aus. Blei ist giftig.</string>
@@ -270,6 +269,14 @@
     <string name="c_ratio">%1$.1f-fach über Hintergrund</string>
     <string name="c_stages">Stufen (brutto):</string>
     <string name="c_counts">Impulse</string>
+    <string name="st_connected_nano">Verbunden mit Nano %1$s</string>
+    <string name="d_sats">Satelliten: %1$d</string>
+    <string name="d_nano_dose">Gesamtdosis (Nano): %1$.2f µSv in %2$.1f h</string>
+    <string name="i_nano_fw">Nano-Firmware</string>
+    <string name="csv_save">CSV-Datei speichern</string>
+    <string name="csv_share">CSV-Datei teilen</string>
+    <string name="csv_file_name">punktmessungen.csv</string>
+    <string name="pt_save_csv">Diese Messung als CSV speichern</string>
     <string name="info_measure" formatted="false">• CPM (Counts per Minute) ist der eigentliche Messwert: wie oft das Zählrohr pro Minute ein Teilchen registriert. Die Zahl hängt vom Gerät ab, ein anderer Zähler zeigt am selben Ort andere CPM.\n\n• µSv/h ist eine Dosisleistung. Beim bGeigie Nano mit dem Pancake-Rohr LND 7317 entsprechen 334 CPM etwa 1 µSv/h. Der Faktor ist auf die Gammastrahlung von Cäsium-137 kalibriert. Bei anderen Strahlern, vor allem Beta- oder Alphastrahlern direkt am Rohr, ist der µSv/h-Wert nur eine grobe Schätzung.\n\n• Bq/m² (am Display des Nano) ist eine Modellrechnung, CPM × 37: Sie nimmt an, dass die gesamte Strahlung von gleichmäßig am Boden verteiltem Cs-137 stammt. In Österreich ist der Großteil der Strahlung natürlich (Kalium-40, Uran- und Thorium-Reihen, kosmische Strahlung). Der Wert zeigt dann eine scheinbare Kontamination und sagt wenig aus.\n\n• Einordnung: Die natürliche Hintergrundstrahlung in Österreich liegt meist bei 0,1–0,2 µSv/h, mit dem Nano also grob 30–70 CPM. Im Gebirge und auf Granit ist sie höher.\n\n• Einheiten: Becquerel (Bq) = Aktivität einer Quelle, 1 Zerfall pro Sekunde. Gray (Gy) = aufgenommene Energie, 1 J/kg. Sievert (Sv) = Gray gewichtet nach biologischer Wirkung (Gamma und Beta 1:1, Alpha 20:1).\n\n• Totzeit: Die Firmware korrigiert die CPM für die Totzeit des LND 7317, damit hohe Zählraten nicht unterschätzt werden.\n\n• Dosis einer Aufzeichnung: Die App summiert µSv/h × Zeit über alle Messungen. Das ist eine Abschätzung der Umgebungsdosis, keine Personendosis.</string>
     <string name="info_controls" formatted="false">• Startbildschirm: Firmware-Version, Akkustand in %, Gerätenummer (#3119), Modus und Alarmschwelle (bei dir 150 CPM). Die Einstellungen stammen aus der Datei SAFECAST.TXT auf der SD-Karte.\n\n• Schiebeschalter: Ein/Aus. Nur im ausgeschalteten Zustand über Mini-USB laden (ca. 5–6 h, gelbe LED wird schwächer, wenn voll). Laufzeit beim Aufzeichnen etwa 35–40 h.\n\n• Kippschalter (Modus): Aufzeichnen (bGeigie, schreibt LOG-Dateien auf die SD-Karte) oder nur Anzeigen (xGeigie, keine Datei). Bei fast leerem Akku schaltet die Firmware selbst auf nur Anzeigen. Über Bluetooth werden in beiden Modi Messwerte gesendet.\n\n• DIP-Schalter 1: Klicken des Lautsprechers und blaue COUNT-LED. OFF = aus.\n• DIP-Schalter 2: rote LOG/ALARM-LED. OFF = aus. Bei dir stehen beide auf ON.\n\n• Taster neben „Audio out“: in Firmware 1.4.5 ohne Funktion (Pin D3 ist vorbereitet, wird aber nie abgefragt). Kandidat für das Firmware-Update.\n\n• LEDs: blaue COUNT-LED blinkt bei jedem Impuls. Rote LOG/ALARM-LED flackert beim Aufzeichnen und leuchtet dauerhaft bei Alarm (nur mit GPS-Fix, SD-Karte, Akku über 10 % und nach 1 min Laufzeit). Rote LED am GPS: blinkt jede Sekunde ohne Fix, alle 10 s mit Fix.\n\n• Hotspot-Anzeige: Liegt die Zählrate über der Alarmschwelle, zeigt das Display statt des 60-s-Mittels den Wert der letzten 5 s („5s“ statt „60s“). Die LOG-Datei enthält immer beide Werte.\n\n• Programmier-Anschluss: 6-poliger Stiftleisten-Anschluss am Platinenrand (FTDI, 3,3 V) zum Arduino Fio. Darüber wird die Firmware aktualisiert.</string>
 </resources>

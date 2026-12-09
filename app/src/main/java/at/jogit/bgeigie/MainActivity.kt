@@ -101,6 +101,14 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
+    private val saveCsv = registerForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        val src = pendingSave ?: return@registerForActivityResult
+        if (uri != null) {
+            contentResolver.openOutputStream(uri)?.use { out -> src.inputStream().use { it.copyTo(out) } }
+            toast(getString(R.string.saved))
+        }
+    }
+
     private val saveDoc = registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         val src = pendingSave ?: return@registerForActivityResult
         if (uri != null) {
@@ -278,10 +286,15 @@ class MainActivity : AppCompatActivity() {
                 append(getString(R.string.d_counts, r.cp5, r.total)).append('\n')
                 append(getString(R.string.d_valid, getString(if (r.radValid) R.string.yes else R.string.no))).append('\n')
                 append(getString(R.string.d_gps, getString(if (r.gpsValid) R.string.gps_fix else R.string.gps_nofix)))
-                if (!r.hdop.isNullOrBlank() && r.gpsValid) append("    HDOP ").append(r.hdop)
+                r.sats?.let { append("    ").append(getString(R.string.d_sats, it)) }
+                if (r.gpsValid && r.hdopRaw != null && r.hdopRaw > 0) append(fmt("    HDOP %.2f", r.hdopRaw / 100.0))
                 if (r.gpsValid && r.lat != null && r.lon != null)
                     append('\n').append(fmt("%.5f, %.5f · %.0f m", r.lat, r.lon, r.alt))
                 append('\n').append(getString(R.string.d_battery, battery))
+                Live.nanoDoseUsv?.let { d ->
+                    val h = (Live.nanoDoseSeconds ?: 0L) / 3600.0
+                    append('\n').append(getString(R.string.d_nano_dose, d, h))
+                }
                 append('\n').append(getString(R.string.d_device, r.deviceId, time))
                 if (Live.recording) append('\n').append(getString(R.string.d_recording, Live.recCount, Live.recFix))
             }
@@ -334,7 +347,13 @@ class MainActivity : AppCompatActivity() {
         findViewById<MaterialButtonToggleGroup>(R.id.recKind).addOnButtonCheckedListener { _, id, checked ->
             if (checked) { showPoints = id == R.id.kindPoints; loadList() }
         }
-        findViewById<Button>(R.id.pointsCsv).setOnClickListener { sharePointsCsv() }
+        findViewById<Button>(R.id.pointsCsv).setOnClickListener { v ->
+            val pm = PopupMenu(this, v)
+            pm.menu.add(0, 1, 0, R.string.csv_save)
+            pm.menu.add(0, 2, 1, R.string.csv_share)
+            pm.setOnMenuItemClickListener { item -> exportPointsCsv(save = item.itemId == 1); true }
+            pm.show()
+        }
         findViewById<Button>(R.id.detExport).setOnClickListener { v -> showExportMenu(v) }
         findViewById<Button>(R.id.detRename).setOnClickListener { renameCurrent() }
         findViewById<Button>(R.id.detDelete).setOnClickListener { deleteCurrent() }
@@ -402,13 +421,15 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun sharePointsCsv() {
+    private fun exportPointsCsv(save: Boolean) {
         io.execute {
             val pts = PointMeasurement.list(this)
             val dir = File(cacheDir, "exports").apply { mkdirs() }
-            val f = File(dir, "punktmessungen.csv")
+            val f = File(dir, getString(R.string.csv_file_name))
             f.writeText(PointMeasurement.CSV_HEADER + "\n" + pts.joinToString("\n") { it.csvRow() } + "\n")
-            runOnUiThread { share(f, "text/csv") }
+            runOnUiThread {
+                if (save) { pendingSave = f; saveCsv.launch(f.name) } else share(f, "text/csv")
+            }
         }
     }
 
@@ -815,7 +836,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun renderSettings() {
         val keys = listOf(
-            "nano_id" to R.string.i_nano_id, "bt_name" to R.string.i_bt_name, "bt_addr" to R.string.i_bt_addr,
+            "nano_id" to R.string.i_nano_id, "nano_fw" to R.string.i_nano_fw, "bt_name" to R.string.i_bt_name, "bt_addr" to R.string.i_bt_addr,
             "manufacturer" to R.string.i_manufacturer, "model" to R.string.i_model,
             "ble_hw" to R.string.i_ble_hw, "ble_fw" to R.string.i_ble_fw,
         )
